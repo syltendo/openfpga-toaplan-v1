@@ -118,6 +118,30 @@ def auto_bomb():
             "defaultval": 0, "value": 1 << 25, "value_off": 0}
 
 
+def weapons(smart=False):
+    """Weapons (Syl, 2026-12-27): Turbo Shot + Auto Bomb
+    merged into one persistent list reusing Turbo's id 13,
+    so a saved Turbo choice migrates (its value 1<<13 is
+    exactly the Turbo option). Status bit 13 = Turbo,
+    bit 25 = Auto Bomb; Off by default. A saved Auto Bomb
+    (old id 25) is folded into this list's value at install
+    time (see candidate manifest). Vimana keeps the plain
+    Auto Bomb check (no Turbo Shot there)."""
+    turbo = "Turbo Shot (smart)" if smart else "Turbo Shot"
+    both = "Turbo (smart) + Bomb" if smart else \
+        "Turbo + Auto Bomb"
+    opts = [("Off", 0), (turbo, 1 << 13),
+            ("Auto Bomb", 1 << 25),
+            (both, (1 << 13) | (1 << 25))]
+    return {"name": "Weapons", "id": 13, "type": "list",
+            "enabled": True, "persist": True,
+            "address": "0xfb000000",
+            "mask": hex((~((1 << 13) | (1 << 25))) & 0xFFFFFFFF),
+            "defaultval": 0, "value": 0,
+            "options": [{"name": n, "value": hex(v)}
+                        for n, v in opts]}
+
+
 def status_list(name, var_id, shift, options, hi_bit=None):
     """Non-persistent list on free status-word bits (0xfb000000).
 
@@ -247,9 +271,27 @@ def validate_interact_preset(preset, expected_order, composed,
                        for o in coin["options"])):
             sys.exit("Coinage must be the persistent id-1 DIP "
                      "list covering bits 7:4, default first")
-    # Auto Bomb (Syl, 2026-12-27): persistent status bit 25
-    # check, Off by default, right after Invincibility;
-    # carried by Truxton, Fire Shark, Out Zone and Vimana.
+    # Weapons (Syl, 2026-12-27): Turbo+Auto Bomb merged
+    # list id 13 on Truxton/Fire Shark/Out Zone; Vimana
+    # keeps plain Auto Bomb check id 25 after Invincibility.
+    if "Weapons" in by_name:
+        w = by_name["Weapons"]
+        names = [o["name"] for o in w["options"]]
+        if names not in (["Off", "Turbo Shot", "Auto Bomb",
+                          "Turbo + Auto Bomb"],
+                         ["Off", "Turbo Shot (smart)", "Auto Bomb",
+                          "Turbo (smart) + Bomb"]) or \
+                w["id"] != 13 or w["address"] != "0xfb000000" or \
+                w["defaultval"] != 0 or w["value"] != 0 or \
+                not w["persist"] or \
+                int(w["mask"], 16) != (~((1 << 13) | (1 << 25))) & 0xFFFFFFFF or \
+                [int(o["value"], 16) for o in w["options"]] != \
+                [0, 1 << 13, 1 << 25, (1 << 13) | (1 << 25)] or \
+                "Turbo Shot" in by_name or \
+                "Turbo Shot (smart)" in by_name or \
+                "Auto Bomb" in by_name:
+            sys.exit("Weapons must be the persistent id-13 "
+                     "Turbo+Auto Bomb list, Off default")
     if "Auto Bomb" in by_name:
         bomb = by_name["Auto Bomb"]
         if (bomb["id"] != 25 or bomb["address"] != "0xfb000000"
@@ -499,10 +541,7 @@ def truxton_preset():
         # (releasing Shot destroys it, like Fire Shark's red
         # flamethrower needs Shot held steady) and resumes
         # for the other weapons.
-        {"name": "Turbo Shot (smart)", "id": 13, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "value_off": 0},
+        weapons(smart=True),
         # Start Stage / Start Loop (Syl, 2026-12-25): free status
         # bits, non-persistent like Salamander's, right after Turbo
         # Shot. Stage 2-5 start at their stage-music area with the
@@ -555,14 +594,8 @@ def truxton_preset():
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 20)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 20, "value_off": 0},
-        # Auto Bomb (Syl, 2026-12-27): persistent status
-        # bit 25, Off by default, right after Invincibility.
-        # A fatal hit fires a real bomb from stock instead
-        # of killing the player (truxton_autobomb); the
-        # Coinage merge above freed this menu slot, so the
-        # menu stays at the APF maximum of 16. Toggling it
-        # does not reboot.
-        auto_bomb(),
+        # Auto Bomb rides the Weapons list above (merged
+        # with Turbo Shot, Syl 2026-12-27).
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits 19-23 are forced to 0 instead of leaking 1.
@@ -630,10 +663,10 @@ def truxton_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Turbo Shot (smart)",
+        ["Coinage", "Difficulty", "Weapons",
          "Start Stage", "Start Loop", "Weapon", "Lives",
          "Bonus Life", "Allow Continue", "Invincibility",
-         "Auto Bomb", "Demo Sounds", "Region", "Cabinet",
+         "Demo Sounds", "Region", "Cabinet",
          "Orientation",
          "Service / DIP Display"],
         0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
@@ -656,10 +689,7 @@ def outzone_preset():
         coinage([("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x10), ("2 Coins/1 Credit", 0x20), ("2 Coins/3 Credits", 0x30)],
                 [("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x40), ("2 Coins/1 Credit", 0x80), ("2 Coins/3 Credits", 0xC0)]),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        {"name": "Turbo Shot", "id": 13, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "value_off": 0},
+        weapons(),
         # Start Stage / Start Loop (Syl, 2026-12-26): free
         # status bits 16:14 / 18:17, non-persistent like
         # Truxton's, right after Turbo Shot. Seven stages
@@ -681,7 +711,6 @@ def outzone_preset():
             [("Every 300k", 0x000), ("200k and 500k", 0x400),
              ("300k Only", 0x800), ("None", 0xC00)], 0),
         check("Invincibility", 6, 14, 1 << 14, False),
-        auto_bomb(),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte (unused jumper
         # bits forced 0); nine distinct regions, Japan once.
@@ -707,9 +736,9 @@ def outzone_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Turbo Shot",
+        ["Coinage", "Difficulty", "Weapons",
          "Start Stage", "Start Loop", "Lives", "Bonus Life",
-         "Invincibility", "Auto Bomb", "Demo Sounds", "Region",
+         "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
         0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset
@@ -1126,10 +1155,7 @@ def fireshark_preset(variant="main"):
         # train while it is equipped (work-RAM snoop,
         # fireshark_red) and resumes it for blue/green. Same
         # status bit 13 as the other games' Turbo Shot.
-        {"name": "Turbo Shot (smart)", "id": 13, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "value_off": 0},
+        weapons(smart=True),
         # Start Stage / Start Loop (Syl, 2026-12-26): free
         # status bits 16:14 / 18:17 like the sibling games,
         # non-persistent, right after Turbo Shot (smart). Ten
@@ -1159,7 +1185,6 @@ def fireshark_preset(variant="main"):
         # switch, uniform label Invincibility (Syl, 2026-12-25);
         # also enables the P2-Start pause and debug combos.
         check("Invincibility", 12, 14, 1 << 14, False),
-        auto_bomb(),
         # "Advertise Sound" in the upstream MRA.
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP bits 17,18; the mask also covers the
@@ -1186,10 +1211,10 @@ def fireshark_preset(variant="main"):
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    base = ["Difficulty", "Turbo Shot (smart)", "Start Stage",
+    base = ["Difficulty", "Weapons", "Start Stage",
             "Start Loop", "Lives",
             "Bonus Life", "Allow Continue", "Invincibility",
-            "Auto Bomb", "Demo Sounds"]
+            "Demo Sounds"]
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]
     orders = {
         "main": (["Coinage"] + base +
