@@ -89,6 +89,19 @@ def check(name, var_id, bit, value_on, default_on):
     }
 
 
+def auto_bomb():
+    """Auto Bomb (Syl, 2026-12-27): persistent status bit 25,
+    Off by default, right after Invincibility. A fatal hit
+    fires a real bomb from stock instead of killing the
+    player; validated on Truxton hardware, then applied to
+    Fire Shark, Out Zone and Vimana. Toggling never reboots."""
+    return {"name": "Auto Bomb", "id": 25, "type": "check",
+            "enabled": True, "persist": True,
+            "address": "0xfb000000",
+            "mask": hex((~(1 << 25)) & 0xFFFFFFFF),
+            "defaultval": 0, "value": 1 << 25, "value_off": 0}
+
+
 def status_list(name, var_id, shift, options, hi_bit=None):
     """Non-persistent list on free status-word bits (0xfb000000).
 
@@ -218,9 +231,9 @@ def validate_interact_preset(preset, expected_order, composed,
                        for o in coin["options"])):
             sys.exit("Coinage must be the persistent id-1 DIP "
                      "list covering bits 7:4, default first")
-    # Truxton Auto Bomb (Syl, 2026-12-27): persistent status
-    # bit 25 check, Off by default, right after Invincibility;
-    # only the Truxton preset carries it.
+    # Auto Bomb (Syl, 2026-12-27): persistent status bit 25
+    # check, Off by default, right after Invincibility;
+    # carried by Truxton, Fire Shark, Out Zone and Vimana.
     if "Auto Bomb" in by_name:
         bomb = by_name["Auto Bomb"]
         if (bomb["id"] != 25 or bomb["address"] != "0xfb000000"
@@ -533,10 +546,7 @@ def truxton_preset():
         # Coinage merge above freed this menu slot, so the
         # menu stays at the APF maximum of 16. Toggling it
         # does not reboot.
-        {"name": "Auto Bomb", "id": 25, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 25)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 25, "value_off": 0},
+        auto_bomb(),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits 19-23 are forced to 0 instead of leaking 1.
@@ -655,6 +665,7 @@ def outzone_preset():
             [("Every 300k", 0x000), ("200k and 500k", 0x400),
              ("300k Only", 0x800), ("None", 0xC00)], 0),
         check("Invincibility", 6, 14, 1 << 14, False),
+        auto_bomb(),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte (unused jumper
         # bits forced 0); nine distinct regions, Japan once.
@@ -682,7 +693,7 @@ def outzone_preset():
         preset,
         ["Coinage", "Difficulty", "Turbo Shot",
          "Start Stage", "Start Loop", "Lives", "Bonus Life",
-         "Invincibility", "Demo Sounds", "Region",
+         "Invincibility", "Auto Bomb", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
         0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset
@@ -1132,6 +1143,7 @@ def fireshark_preset(variant="main"):
         # switch, uniform label Invincibility (Syl, 2026-12-25);
         # also enables the P2-Start pause and debug combos.
         check("Invincibility", 12, 14, 1 << 14, False),
+        auto_bomb(),
         # "Advertise Sound" in the upstream MRA.
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP bits 17,18; the mask also covers the
@@ -1161,7 +1173,7 @@ def fireshark_preset(variant="main"):
     base = ["Difficulty", "Turbo Shot (smart)", "Start Stage",
             "Start Loop", "Lives",
             "Bonus Life", "Allow Continue", "Invincibility",
-            "Demo Sounds"]
+            "Auto Bomb", "Demo Sounds"]
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]
     orders = {
         "main": (["Coinage"] + base +
@@ -1213,6 +1225,7 @@ def vimana_preset(region_default=2):
              ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
         check("Allow Continue", 6, 15, 0, True),
         check("Invincibility", 12, 14, 1 << 14, False),
+        auto_bomb(),
         check("Demo Sounds", 7, 3, 0, True),
         dip("Region", 11, 0xFF0000, regions, region_default),
         check("Flip Screen", 9, 1, 2, False),
@@ -1231,7 +1244,7 @@ def vimana_preset(region_default=2):
         preset,
         ["Coinage", "Difficulty", "Start Stage",
          "Start Loop", "Lives", "Bonus Life", "Allow Continue",
-         "Invincibility", "Demo Sounds", "Region",
+         "Invincibility", "Auto Bomb", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
         regions[region_default][1], turbo=False)
     return preset

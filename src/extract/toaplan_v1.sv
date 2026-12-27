@@ -109,10 +109,10 @@ module toaplan_v1
     // turns start with the chosen weapon. See
     // truxton_weapon.v.
     input  wire [1:0]  truxton_weapon,
-    // Truxton Auto Bomb (Syl, 2026-12-27): persistent status
-    // bit 25; only pcb 4 uses it. A fatal hit fires a real
-    // bomb from stock instead of killing the player. See
-    // truxton_autobomb.v.
+    // Auto Bomb (Syl, 2026-12-27): persistent status bit 25,
+    // shared by Truxton, Fire Shark, Out Zone and Vimana
+    // (each preset covers it; inert elsewhere). A fatal hit
+    // fires a real bomb from stock instead of killing.
     input  wire        truxton_autobomb,
     // Forced 180-degree rendering flip (Syl hardware,
     // 2026-12-27): XORed into the program's tile_flip /
@@ -2311,6 +2311,38 @@ truxton_autobomb u_truxton_autobomb(
     .bomb_data     ( autobomb_data            ),
     .bomb_ack      ( autobomb_ack             )
 );
+
+// Fire Shark / Out Zone / Vimana Auto Bomb (Syl, 2026-12-27,
+// after Truxton hardware validation): same level substitution,
+// per-game modules; Out Zone injects by input substitution,
+// Fire Shark/Vimana through port B below.
+wire fsab_subst,ozab_subst,vmab_subst;
+wire [15:0] fsab_subst_data,ozab_subst_data,vmab_subst_data;
+wire fsab_req,vmab_req; wire [13:0] fsab_addr,vmab_addr;
+wire [15:0] fsab_data,vmab_data; wire fsab_ack,vmab_ack;
+fireshark_autobomb u_fireshark_autobomb(
+ .clk(clk_sys),.rst(reset),.en(pcb==pcb_fire_shark),.fs_1p(fs_1p),
+ .setting(truxton_autobomb),.invincible(sw1[6]|sw0[2]),
+ .in_game(fireshark_in_game),.paused(pause_request),.vbl(vbl),
+ .cpu_cen(clk_10M),.ram_wr_uds(ram_cs&!cpu_rw&!cpu_uds_n),
+ .ram_wr_lds(ram_cs&!cpu_rw&!cpu_lds_n),.cpu_a(cpu_a[23:1]),
+ .cpu_dout(cpu_dout),.subst(fsab_subst),.subst_data(fsab_subst_data),
+ .bomb_req(fsab_req),.bomb_addr(fsab_addr),.bomb_data(fsab_data),.bomb_ack(fsab_ack));
+outzone_autobomb u_outzone_autobomb(
+ .clk(clk_sys),.rst(reset),.en(pcb==pcb_out_zone),
+ .setting(truxton_autobomb),.invincible(sw1[6]|scroll_debug),
+ .in_game(outzone_in_game),.paused(pause_request),.vbl(vbl),
+ .cpu_cen(clk_10M),.ram_wr_uds(ram_cs&!cpu_rw&!cpu_uds_n),
+ .ram_wr_lds(ram_cs&!cpu_rw&!cpu_lds_n),.cpu_a(cpu_a[23:1]),
+ .cpu_dout(cpu_dout),.subst(ozab_subst),.subst_data(ozab_subst_data));
+vimana_autobomb u_vimana_autobomb(
+ .clk(clk_sys),.rst(reset),.en(pcb==pcb_vimana),
+ .setting(truxton_autobomb),.invincible(sw1[6]),
+ .in_game(vimana_in_game),.paused(pause_request),.vbl(vbl),
+ .cpu_cen(clk_10M),.ram_wr_uds(ram_cs&!cpu_rw&!cpu_uds_n),
+ .ram_wr_lds(ram_cs&!cpu_rw&!cpu_lds_n),.cpu_a(cpu_a[23:1]),
+ .cpu_dout(cpu_dout),.subst(vmab_subst),.subst_data(vmab_subst_data),
+ .bomb_req(vmab_req),.bomb_addr(vmab_addr),.bomb_data(vmab_data),.bomb_ack(vmab_ack));
 // Smart-Turbo weapon snoops (see the fs_1p/turbo_suspend
 // ports above and fireshark_red / truxton_blue in
 // hdl/truxton_turbo.v). Observation only: nothing here feeds
@@ -2568,6 +2600,9 @@ demonsworld_stage u_demonsworld_stage(
     .in_game       ( demonsworld_in_game      )
 );
 wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
+                          fsab_subst ? fsab_subst_data :
+                          ozab_subst ? ozab_subst_data :
+                          vmab_subst ? vmab_subst_data :
                           dw_subst ? dw_subst_data :
                           fs_subst ? fs_subst_data :
                           oz_subst ? oz_subst_data :
@@ -2605,9 +2640,15 @@ assign      autobomb_ack = autobomb_req && !stage_b_wr &&
 // Out Zone's port-B seed sequence shares the port the same
 // way; it only ever runs on pcb 2, where neither Truxton
 // sequencer can be active, but the priority is explicit.
+assign      fsab_ack    = fsab_req && !stage_b_wr &&
+                          stage_bseq == 3'd0 && !weapon_live_ack &&
+                          !autobomb_ack && !fs_b_req;
+assign      vmab_ack    = vmab_req && !stage_b_wr &&
+                          stage_bseq == 3'd0 && !weapon_live_ack &&
+                          !autobomb_ack && !fs_b_req && !fsab_ack;
 assign      oz_b_ack    = oz_b_req && !stage_b_wr &&
                           stage_bseq == 3'd0 && !weapon_live_ack &&
-                          !autobomb_ack;
+                          !autobomb_ack && !fsab_ack && !vmab_ack;
 // Fire Shark's loop seed shares port B the same way; it
 // only ever runs on pcb 5, where no other sequencer can be
 // active, but the priority is explicit. Its request is a
@@ -2623,15 +2664,17 @@ assign      oz_b_ack    = oz_b_req && !stage_b_wr &&
 // and the request simply waits if it ever were not.
 assign      vm_b_ack    = vm_b_req && !stage_b_wr &&
                           stage_bseq == 3'd0 && !weapon_live_ack &&
-                          !oz_b_ack && !fs_b_req;
+                          !oz_b_ack && !fs_b_req && !fsab_ack && !vmab_ack;
 assign      dw_b_ack    = dw_b_req && !dsp_active &&
                           !stage_b_wr && stage_bseq == 3'd0 &&
                           !weapon_live_ack && !oz_b_ack &&
-                          !fs_b_req && !vm_b_ack;
+                          !fs_b_req && !vm_b_ack && !fsab_ack && !vmab_ack;
 wire        port_b_wr   = stage_b_wr || weapon_live_ack ||
-                          autobomb_ack || oz_b_ack || fs_b_req ||
-                          vm_b_ack || dw_b_ack;
+                          autobomb_ack || fsab_ack || vmab_ack ||
+                          oz_b_ack || fs_b_req || vm_b_ack || dw_b_ack;
 wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
+                          fsab_ack ? fsab_addr :
+                          vmab_ack ? vmab_addr :
                           weapon_live_ack ? 14'h0c20 :
                           oz_b_ack ? oz_b_addr :
                           fs_b_req ? fs_b_addr :
@@ -2639,6 +2682,8 @@ wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
                           dw_b_ack ? dw_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
+                          fsab_ack ? fsab_data :
+                          vmab_ack ? vmab_data :
                           weapon_live_ack ? weapon_live_data :
                           oz_b_ack ? oz_b_data :
                           fs_b_req ? fs_b_data :

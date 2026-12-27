@@ -656,11 +656,11 @@ toaplan_v1 u_core(
     // the weapon live like a capsule pickup and reapplies
     // at each respawn (truxton_weapon).
     .truxton_weapon     ( status[22:21] ),
-    // Truxton Auto Bomb: persistent status bit 25, after
+    // Auto Bomb: persistent status bit 25, after
     // Orientation's flip bit 23 and Fire Shark's stage bit
     // 24; toggling it does not reboot (free status bit).
-    // Only pcb 4 uses it, and the other games' presets do
-    // not cover bit 25, so the leaked 1 there is inert.
+    // Truxton/Fire Shark/Out Zone/Vimana presets cover it;
+    // leaked 1 elsewhere is inert (pcb-gated modules).
     .truxton_autobomb   ( status[25] ),
     .flip_force         ( flip_force ),
     .fs_1p          ( samesame_1p    ),

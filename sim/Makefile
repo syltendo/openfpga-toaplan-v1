@@ -65,6 +65,9 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/truxton_invincible.v \
 	$(REPO)/hdl/truxton_weapon.v \
 	$(REPO)/hdl/truxton_autobomb.v \
+	$(REPO)/hdl/fireshark_autobomb.v \
+	$(REPO)/hdl/outzone_autobomb.v \
+	$(REPO)/hdl/vimana_autobomb.v \
 	$(REPO)/src/extract/toaplan_v1.sv \
 	$(REPO)/hdl/truxton_turbo.v \
 	$(REPO)/src/shared/demonwld_dsp.sv \
