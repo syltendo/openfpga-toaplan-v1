@@ -653,6 +653,10 @@ toaplan_v1 u_core(
     // Test Mode in a real game, never at boot and never in
     // the attract demo (truxton_invincible).
     .truxton_invincible ( status[20] ),
+    // Truxton Hitbox Small: persistent status bit 26, the
+    // Small choice of the Hitbox list; toggling it does
+    // not reboot and applies at the next life.
+    .truxton_small      ( status[26] ),
     .truxton_in_game    ( truxton_in_game ),
     // Truxton Weapon: non-persistent status bits 22:21,
     // right after Invincibility; changing it does not reboot

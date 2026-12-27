@@ -100,6 +100,10 @@ module toaplan_v1
     // level. See
     // truxton_invincible.v.
     input  wire        truxton_invincible,
+    // Truxton Hitbox Small: persistent status bit 26, the
+    // Small choice of the Hitbox list (Normal/Small/
+    // Invincible, Syl 2026-12-27). See truxton_hitbox.v.
+    input  wire        truxton_small,
     output wire        truxton_in_game,
     // Truxton Weapon (Syl, 2026-12-26): non-persistent status
     // bits 22:21 (0 Original, 1 Red, 2 Green, 3 Blue); only
@@ -2317,6 +2321,34 @@ truxton_autobomb u_truxton_autobomb(
     .bomb_ack      ( autobomb_ack             )
 );
 
+// Truxton Hitbox Small (Syl, 2026-12-27): template-copy
+// extent substitution (22x23 -> 10x11 px) plus capsule
+// pickup compensation through port B (arbitrated below,
+// lowest priority). See truxton_hitbox.v.
+wire        hitbox_subst;
+wire [15:0] hitbox_subst_data;
+wire        hitbox_b_req;
+wire [13:0] hitbox_b_addr;
+wire [15:0] hitbox_b_data;
+wire        hitbox_b_ack;
+truxton_hitbox u_truxton_hitbox(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_truxton       ),
+    .setting       ( truxton_small            ),
+    .in_game       ( truxton_in_game          ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( hitbox_subst             ),
+    .subst_data    ( hitbox_subst_data        ),
+    .b_req         ( hitbox_b_req             ),
+    .b_addr        ( hitbox_b_addr            ),
+    .b_data        ( hitbox_b_data            ),
+    .b_ack         ( hitbox_b_ack             )
+);
+
 // Fire Shark / Out Zone / Vimana Auto Bomb (Syl, 2026-12-27,
 // after Truxton hardware validation): same level substitution,
 // per-game modules; Out Zone injects by input substitution,
@@ -2613,6 +2645,7 @@ wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
                           oz_subst ? oz_subst_data :
                           hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
+                          hitbox_subst ? hitbox_subst_data :
                           weapon_subst ? weapon_subst_data :
                           stage_subst ? start_area :
                           intro_subst ? 16'd0 :
@@ -2674,7 +2707,12 @@ assign      dw_b_ack    = dw_b_req && !dsp_active &&
                           !stage_b_wr && stage_bseq == 3'd0 &&
                           !weapon_live_ack && !oz_b_ack &&
                           !fs_b_req && !vm_b_ack && !fsab_ack && !vmab_ack;
-wire        port_b_wr   = stage_b_wr || weapon_live_ack ||
+assign      hitbox_b_ack = hitbox_b_req && !stage_b_wr &&
+                           stage_bseq == 3'd0 && !weapon_live_ack &&
+                           !autobomb_ack && !fsab_ack && !vmab_ack &&
+                           !oz_b_ack && !fs_b_req && !vm_b_ack &&
+                           !dw_b_ack;
+wire        port_b_wr   = stage_b_wr || weapon_live_ack || hitbox_b_ack ||
                           autobomb_ack || fsab_ack || vmab_ack ||
                           oz_b_ack || fs_b_req || vm_b_ack || dw_b_ack;
 wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
@@ -2685,6 +2723,7 @@ wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
                           fs_b_req ? fs_b_addr :
                           vm_b_ack ? vm_b_addr :
                           dw_b_ack ? dw_b_addr :
+                          hitbox_b_ack ? hitbox_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
                           fsab_ack ? fsab_data :
@@ -2694,6 +2733,7 @@ wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
                           fs_b_req ? fs_b_data :
                           vm_b_ack ? vm_b_data :
                           dw_b_ack ? dw_b_data :
+                          hitbox_b_ack ? hitbox_b_data :
                           stage_b_data;
 
 // main 68k ram low

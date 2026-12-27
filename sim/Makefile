@@ -65,6 +65,7 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/truxton_invincible.v \
 	$(REPO)/hdl/truxton_weapon.v \
 	$(REPO)/hdl/truxton_autobomb.v \
+	$(REPO)/hdl/truxton_hitbox.v \
 	$(REPO)/hdl/fireshark_autobomb.v \
 	$(REPO)/hdl/outzone_autobomb.v \
 	$(REPO)/hdl/vimana_autobomb.v \

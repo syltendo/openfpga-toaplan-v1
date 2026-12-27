@@ -128,8 +128,7 @@ def weapons(smart=False):
     time (see candidate manifest). Vimana keeps the plain
     Auto Bomb check (no Turbo Shot there)."""
     turbo = "Turbo Shot (smart)" if smart else "Turbo Shot"
-    both = "Turbo (smart) + Bomb" if smart else \
-        "Turbo + Auto Bomb"
+    both = "Both"
     opts = [("Off", 0), (turbo, 1 << 13),
             ("Auto Bomb", 1 << 25),
             (both, (1 << 13) | (1 << 25))]
@@ -303,9 +302,9 @@ def validate_interact_preset(preset, expected_order, composed,
         w = by_name["Weapons"]
         names = [o["name"] for o in w["options"]]
         if names not in (["Off", "Turbo Shot", "Auto Bomb",
-                          "Turbo + Auto Bomb"],
+                          "Both"],
                          ["Off", "Turbo Shot (smart)", "Auto Bomb",
-                          "Turbo (smart) + Bomb"]) or \
+                          "Both"]) or \
                 w["id"] != 13 or w["address"] != "0xfb000000" or \
                 w["defaultval"] != 0 or w["value"] != 0 or \
                 not w["persist"] or \
@@ -427,7 +426,7 @@ def validate_interact_preset(preset, expected_order, composed,
         loop = by_name.get("Start Loop")
         stage_names = [o["name"] for o in stage["options"]]
         if stage_names not in (
-                ["1 Blue, Yellow, and Red", "2 Orchid and Purple",
+                ["1 Blue, Yellow, Red", "2 Orchid and Purple",
                  "3 Poison Asteroid", "4 Galaxy Pool",
                  "5 Magman Asteroid"],
                 ["1 Natols", "2 Legrous", "3 Pleades",
@@ -493,10 +492,22 @@ def validate_interact_preset(preset, expected_order, composed,
     # is the DSWB bit 14 DIP check at 0xfa000000.
     inv = by_name.get("Invincibility")
     if inv is not None and inv["address"] == "0xfb000000":
-        if (inv["defaultval"] != 0 or inv["value"] != (1 << 20)
-                or inv["value_off"] != 0 or not inv["persist"]):
-            sys.exit("Truxton Invincibility must be a persistent "
-                     "status-bit-20 check, Off by default")
+        sys.exit("Truxton Invincibility is merged into Hitbox")
+    hit = by_name.get("Hitbox")
+    if hit is not None:
+        if (hit["id"] != 20 or hit["type"] != "list"
+                or hit["address"] != "0xfb000000"
+                or not hit["persist"] or hit["defaultval"] != 0
+                or hit["value"] != 0
+                or [o["name"] for o in hit["options"]] !=
+                ["Normal", "Small", "Invincible"]
+                or [int(o["value"], 16) for o in hit["options"]] !=
+                [0, 1 << 26, 1 << 20]
+                or int(hit["mask"], 16) !=
+                (~((1 << 20) | (1 << 26))) & 0xFFFFFFFF):
+            sys.exit("Truxton Hitbox must be the persistent "
+                     "Normal/Small/Invincible list, id 20, "
+                     "Normal by default")
     # Truxton Weapon (Syl, 2026-12-26): non-persistent status
     # bits 22:21 list, Original by default (core touches
     # nothing), then the three weapons by colour and name --
@@ -578,10 +589,10 @@ def truxton_preset():
         # continue are untouched
         # (see toaplan_v1.sv substitution block).
         # Stage names given by Syl 2026-12-25, numbered like
-        # Salamander's; "1 Blue, Yellow, and Red" is exactly the
+        # Salamander's; "1 Blue, Yellow, Red" is exactly the
         # 23-character APF list-option limit.
         status_list("Start Stage", 14, 14,
-                    ["1 Blue, Yellow, and Red", "2 Orchid and Purple",
+                    ["1 Blue, Yellow, Red", "2 Orchid and Purple",
                      "3 Poison Asteroid", "4 Galaxy Pool",
                      "5 Magman Asteroid"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
@@ -615,10 +626,23 @@ def truxton_preset():
         # (truxton_invincible). Toggling it does not reboot.
         # Same menu slot as the other games' Invincibility,
         # after Bonus Life / Allow Continue.
-        {"name": "Invincibility", "id": 20, "type": "check",
+        # Hitbox (Syl, 2026-12-27): Normal / Small /
+        # Invincible in the old Invincibility slot, id 20
+        # kept so a saved Invincibility migrates to
+        # Invincible at install (migrate-settings.py).
+        # Invincible is status bit 20 as before; Small is
+        # status bit 26 and shrinks the ship window from
+        # 22x23 to 10x11 px at the next life, capsule
+        # pickup compensated to the stock window
+        # (truxton_hitbox). Menu stays at 15 settings.
+        {"name": "Hitbox", "id": 20, "type": "list",
          "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 20)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 20, "value_off": 0},
+         "mask": hex((~((1 << 20) | (1 << 26))) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 0,
+         "options": [{"name": "Normal", "value": hex(0)},
+                     {"name": "Small", "value": hex(1 << 26)},
+                     {"name": "Invincible",
+                      "value": hex(1 << 20)}]},
         # Auto Bomb rides the Weapons list above (merged
         # with Turbo Shot, Syl 2026-12-27).
         check("Demo Sounds", 7, 3, 0, True),
@@ -692,7 +716,7 @@ def truxton_preset():
         preset,
         ["Coinage", "Difficulty", "Weapons",
          "Start Stage", "Start Loop", "Weapon", "Lives",
-         "Bonus Life", "Allow Continue", "Invincibility",
+         "Bonus Life", "Allow Continue", "Hitbox",
          "Demo Sounds", "Region", "Cabinet",
          "Orientation",
          "Service / DIP Display"],
