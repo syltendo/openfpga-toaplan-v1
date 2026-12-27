@@ -107,6 +107,11 @@ module toaplan_v1
     // turns start with the chosen weapon. See
     // truxton_weapon.v.
     input  wire [1:0]  truxton_weapon,
+    // Truxton Auto Bomb (Syl, 2026-12-27): persistent status
+    // bit 25; only pcb 4 uses it. A fatal hit fires a real
+    // bomb from stock instead of killing the player. See
+    // truxton_autobomb.v.
+    input  wire        truxton_autobomb,
     // Smart Turbo Shot (Syl, 2026-12-25): fs_1p flags the
     // Same! Same! Same! 1P set (MOD bit 3, player struct at a
     // different RAM address); turbo_suspend_p1/p2 report a
@@ -2256,6 +2261,39 @@ truxton_weapon u_truxton_weapon(
     .live_data     ( weapon_live_data         ),
     .live_ack      ( weapon_live_ack          )
 );
+// Truxton Auto Bomb (Syl, 2026-12-27): intercept the
+// collision routine's hit write on the player header
+// (0x081838) before the death handler sees it, then inject
+// the real bomb button edge through RAM port B (arbitrated
+// below). Gated on the same real-game signal as
+// Invincibility, and never while Invincibility or the Test
+// Mode DIP is on, since the program then clears the hit
+// itself and no bomb may be consumed.
+wire        autobomb_subst;
+wire [15:0] autobomb_subst_data;
+wire        autobomb_req;
+wire [15:0] autobomb_data;
+wire        autobomb_ack;
+truxton_autobomb u_truxton_autobomb(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_truxton       ),
+    .setting       ( truxton_autobomb         ),
+    .invincible    ( invincible_force | sw0[2] ),
+    .in_game       ( truxton_in_game          ),
+    .paused        ( pause_request            ),
+    .vbl           ( vbl                      ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_wr_uds    ( ram_cs & !cpu_rw & !cpu_uds_n ),
+    .ram_wr_lds    ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( autobomb_subst           ),
+    .subst_data    ( autobomb_subst_data      ),
+    .bomb_req      ( autobomb_req             ),
+    .bomb_data     ( autobomb_data            ),
+    .bomb_ack      ( autobomb_ack             )
+);
 // Smart-Turbo weapon snoops (see the fs_1p/turbo_suspend
 // ports above and fireshark_red / truxton_blue in
 // hdl/truxton_turbo.v). Observation only: nothing here feeds
@@ -2512,7 +2550,8 @@ demonsworld_stage u_demonsworld_stage(
     .b_ack         ( dw_b_ack                 ),
     .in_game       ( demonsworld_in_game      )
 );
-wire [15:0] ram_data_in = dw_subst ? dw_subst_data :
+wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
+                          dw_subst ? dw_subst_data :
                           fs_subst ? fs_subst_data :
                           oz_subst ? oz_subst_data :
                           hf_subst ? hf_subst_data :
@@ -2539,11 +2578,19 @@ wire [15:0] stage_b_data = (stage_bseq == 3'd1) ?
                            16'h0018;
 assign      weapon_live_ack = weapon_live_req && !stage_b_wr &&
                               stage_bseq == 3'd0;
+// The Auto Bomb edge write (flags word 0x08183a, RAM offset
+// word 0x0c1d) shares port B the same way; the request is
+// held until granted, and the grace window covers the wait,
+// so Stage and Weapon keep priority.
+assign      autobomb_ack = autobomb_req && !stage_b_wr &&
+                           stage_bseq == 3'd0 &&
+                           !weapon_live_ack;
 // Out Zone's port-B seed sequence shares the port the same
 // way; it only ever runs on pcb 2, where neither Truxton
 // sequencer can be active, but the priority is explicit.
 assign      oz_b_ack    = oz_b_req && !stage_b_wr &&
-                          stage_bseq == 3'd0 && !weapon_live_ack;
+                          stage_bseq == 3'd0 && !weapon_live_ack &&
+                          !autobomb_ack;
 // Fire Shark's loop seed shares port B the same way; it
 // only ever runs on pcb 5, where no other sequencer can be
 // active, but the priority is explicit. Its request is a
@@ -2565,15 +2612,17 @@ assign      dw_b_ack    = dw_b_req && !dsp_active &&
                           !weapon_live_ack && !oz_b_ack &&
                           !fs_b_req && !vm_b_ack;
 wire        port_b_wr   = stage_b_wr || weapon_live_ack ||
-                          oz_b_ack || fs_b_req || vm_b_ack ||
-                          dw_b_ack;
-wire [13:0] port_b_addr = weapon_live_ack ? 14'h0c20 :
+                          autobomb_ack || oz_b_ack || fs_b_req ||
+                          vm_b_ack || dw_b_ack;
+wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
+                          weapon_live_ack ? 14'h0c20 :
                           oz_b_ack ? oz_b_addr :
                           fs_b_req ? fs_b_addr :
                           vm_b_ack ? vm_b_addr :
                           dw_b_ack ? dw_b_addr :
                           stage_b_addr;
-wire [15:0] port_b_data = weapon_live_ack ? weapon_live_data :
+wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
+                          weapon_live_ack ? weapon_live_data :
                           oz_b_ack ? oz_b_data :
                           fs_b_req ? fs_b_data :
                           vm_b_ack ? vm_b_data :

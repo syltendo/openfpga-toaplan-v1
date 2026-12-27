@@ -32,7 +32,7 @@ import zipfile
 PLATFORM = "toaplan1"
 CORE = "syltendo.Toaplan V1"
 VERSION = "0.2.0"
-DATE = "2026-12-26"
+DATE = "2026-12-27"
 
 
 def dumps(obj):
@@ -47,6 +47,36 @@ def dip(name, var_id, mask, options, default):
         "defaultval": default, "value": options[default][1],
         "options": [{"name": n, "value": hex(v)} for n, v in options],
     }
+
+
+def coinage(coin_a, coin_b):
+    """Coin A + Coin B merged into one Coinage list (Syl,
+    2026-12-27, every game and alternative that had the two
+    entries; Same! Same! Same! (1P) has no coin DIPs at all
+    and is unchanged). One choice drives both coin slots at
+    the same step of their own tables, so the composed DIP
+    byte is identical to selecting that step in both old
+    entries, default included -- including the games whose
+    Coin B table is more generous than Coin A (factory
+    A 1/1, B 1/2), where the label shows both prices.
+    The merged entry reuses Coin A's id 1, so a saved Coin A
+    choice migrates and now drives both slots; a different
+    saved Coin B price (id 2, retired) is ignored and must
+    be re-chosen once as Coinage if it mattered. The MRAs
+    keep Coin A and Coin B as separate DIP entries, like
+    the Orientation and Service merges before it."""
+    def short(label):
+        return (label.replace(" Coins/", "/")
+                     .replace(" Coin/", "/")
+                     .replace(" Credits", "")
+                     .replace(" Credit", ""))
+    options = []
+    for (label_a, value_a), (label_b, value_b) in zip(coin_a,
+                                                      coin_b):
+        label = label_a if label_a == label_b else \
+            f"A {short(label_a)}, B {short(label_b)}"
+        options.append((label, value_a | value_b))
+    return dip("Coinage", 1, 0xF0, options, 0)
 
 
 def check(name, var_id, bit, value_on, default_on):
@@ -169,6 +199,36 @@ def validate_interact_preset(preset, expected_order, composed,
         if var["type"] == "check" and "value_off" not in var:
             sys.exit(f"check {var['name']} missing value_off key")
     by_name = {var["name"]: var for var in variables}
+    # Coinage merge (Syl, 2026-12-27): no game keeps separate
+    # Coin A / Coin B entries; the merged list reuses Coin
+    # A's id 1 (saved Coin A migrates, Coin B id 2 retired),
+    # covers both DIP fields (mask 0xF0) and defaults to the
+    # first choice, so the composed default word below is
+    # unchanged. Same! (1P) has no coin DIPs and no Coinage.
+    if "Coin A" in by_name or "Coin B" in by_name:
+        sys.exit("Coin A and Coin B must be merged into Coinage")
+    if "Coinage" in by_name:
+        coin = by_name["Coinage"]
+        if (coin["id"] != 1 or not coin["persist"]
+                or coin["address"] != "0xfa000000"
+                or int(coin["mask"], 16) != (~0xF0) & 0xFFFFFFFF
+                or coin["defaultval"] != 0
+                or len(coin["options"]) != 4
+                or any(len(o["name"]) > 23
+                       for o in coin["options"])):
+            sys.exit("Coinage must be the persistent id-1 DIP "
+                     "list covering bits 7:4, default first")
+    # Truxton Auto Bomb (Syl, 2026-12-27): persistent status
+    # bit 25 check, Off by default, right after Invincibility;
+    # only the Truxton preset carries it.
+    if "Auto Bomb" in by_name:
+        bomb = by_name["Auto Bomb"]
+        if (bomb["id"] != 25 or bomb["address"] != "0xfb000000"
+                or bomb["defaultval"] != 0
+                or bomb["value"] != (1 << 25)
+                or bomb["value_off"] != 0 or not bomb["persist"]):
+            sys.exit("Auto Bomb must be a persistent "
+                     "status-bit-25 check, Off by default")
     # Menu order Syl approved 2026-12-24: gameplay first, Region
     # right after Demo Sounds, display group lower, service
     # entries last. Variable ids are unchanged per game so saved
@@ -395,14 +455,8 @@ def truxton_preset():
     # saved settings survive): gameplay, Region right after Demo
     # Sounds, display group lower, service entries last.
     variables = [
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("1 Coin/2 Credits", 0x10),
-                                ("2 Coins/1 Credit", 0x20),
-                                ("2 Coins/3 Credits", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/1 Credit", 0x00),
-                                ("1 Coin/2 Credits", 0x40),
-                                ("2 Coins/1 Credit", 0x80),
-                                ("2 Coins/3 Credits", 0xC0)], 0),
+        coinage([("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x10), ("2 Coins/1 Credit", 0x20), ("2 Coins/3 Credits", 0x30)],
+                [("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x40), ("2 Coins/1 Credit", 0x80), ("2 Coins/3 Credits", 0xC0)]),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # Turbo Shot (smart) (Syl, 2026-12-24/25): status word
         # bit 13, like Rotate screen on bit 2, so toggling it
@@ -469,6 +523,17 @@ def truxton_preset():
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 20)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 20, "value_off": 0},
+        # Auto Bomb (Syl, 2026-12-27): persistent status
+        # bit 25, Off by default, right after Invincibility.
+        # A fatal hit fires a real bomb from stock instead
+        # of killing the player (truxton_autobomb); the
+        # Coinage merge above freed this menu slot, so the
+        # menu stays at the APF maximum of 16. Toggling it
+        # does not reboot.
+        {"name": "Auto Bomb", "id": 25, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 25)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 25, "value_off": 0},
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits 19-23 are forced to 0 instead of leaking 1.
@@ -535,10 +600,11 @@ def truxton_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot (smart)",
+        ["Coinage", "Difficulty", "Turbo Shot (smart)",
          "Start Stage", "Start Loop", "Weapon", "Lives",
          "Bonus Life", "Allow Continue", "Invincibility",
-         "Demo Sounds", "Region", "Cabinet", "Orientation",
+         "Auto Bomb", "Demo Sounds", "Region", "Cabinet",
+         "Orientation",
          "Service / DIP Display"],
         0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
         merged_orientation=True)
@@ -557,14 +623,8 @@ def outzone_preset():
     # PocketOS all-ones composition; no grey Default entry.
     # Menu order mirrors Truxton's approved order.
     variables = [
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("1 Coin/2 Credits", 0x10),
-                                ("2 Coins/1 Credit", 0x20),
-                                ("2 Coins/3 Credits", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/1 Credit", 0x00),
-                                ("1 Coin/2 Credits", 0x40),
-                                ("2 Coins/1 Credit", 0x80),
-                                ("2 Coins/3 Credits", 0xC0)], 0),
+        coinage([("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x10), ("2 Coins/1 Credit", 0x20), ("2 Coins/3 Credits", 0x30)],
+                [("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x40), ("2 Coins/1 Credit", 0x80), ("2 Coins/3 Credits", 0xC0)]),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
@@ -615,7 +675,7 @@ def outzone_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+        ["Coinage", "Difficulty", "Turbo Shot",
          "Start Stage", "Start Loop", "Lives", "Bonus Life",
          "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
@@ -651,14 +711,8 @@ def hellfire_preset(variant="main"):
         # 1 Coin/2 Credits); USA/Europe swap in the world table
         # (Coin A 1/1, 1/2, 2/1, 2/3; Coin B 1/1, 1/2, 2/1, 2/3),
         # which the Pocket list cannot express per region.
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("2 Coins/1 Credit", 0x10),
-                                ("3 Coins/1 Credit", 0x20),
-                                ("4 Coins/1 Credit", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
-                                ("1 Coin/3 Credits", 0x40),
-                                ("1 Coin/4 Credits", 0x80),
-                                ("1 Coin/6 Credits", 0xC0)], 0),
+        coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
+                [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
         # Uniform difficulty labels (Syl, 2026-12-25): plain
         # words only, no DIP-sheet rank letters.
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
@@ -731,7 +785,7 @@ def hellfire_preset(variant="main"):
     if variant == "1p":
         validate_interact_preset(
             preset,
-            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+            ["Coinage", "Difficulty", "Turbo Shot",
              "Start Stage", "Start Loop", "Lives", "Bonus Life",
              "Allow Continue", "Invincibility", "Demo Sounds",
              "Region", "Cabinet", "Flip Screen", "Service Mode"],
@@ -740,7 +794,7 @@ def hellfire_preset(variant="main"):
     else:
         validate_interact_preset(
             preset,
-            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+            ["Coinage", "Difficulty", "Turbo Shot",
              "Start Stage", "Start Loop", "Lives", "Bonus Life",
              "Invincibility", "Demo Sounds", "Region",
              "Flip Screen", "Service Mode"],
@@ -784,14 +838,8 @@ def zerowing_preset(variant="main"):
         # default Region; Europe swaps in the other table (Coin A
         # 1/1, 2/1, 3/1, 4/1; Coin B 1/2, 1/3, 1/4, 1/6), which
         # the Pocket list cannot express per region.
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("1 Coin/2 Credits", 0x10),
-                                ("2 Coins/1 Credit", 0x20),
-                                ("2 Coins/3 Credits", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/1 Credit", 0x00),
-                                ("1 Coin/2 Credits", 0x40),
-                                ("2 Coins/1 Credit", 0x80),
-                                ("2 Coins/3 Credits", 0xC0)], 0),
+        coinage([("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x10), ("2 Coins/1 Credit", 0x20), ("2 Coins/3 Credits", 0x30)],
+                [("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x40), ("2 Coins/1 Credit", 0x80), ("2 Coins/3 Credits", 0xC0)]),
         # Uniform difficulty labels (Syl, 2026-12-25).
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
@@ -877,7 +925,7 @@ def zerowing_preset(variant="main"):
     if variant == "1p":
         validate_interact_preset(
             preset,
-            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+            ["Coinage", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Start Stage", "Start Loop",
              "Lives", "Bonus Life", "Allow Continue",
              "Invincibility", "Demo Sounds", "Region", "Cabinet",
@@ -887,7 +935,7 @@ def zerowing_preset(variant="main"):
     else:
         validate_interact_preset(
             preset,
-            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+            ["Coinage", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Start Stage", "Start Loop",
              "Lives", "Bonus Life", "Invincibility",
              "Demo Sounds", "Region", "Flip Screen",
@@ -936,8 +984,7 @@ def demonsworld_preset(variant="set12"):
                          ("Japan/Taito Corp", 0x000000)], 0)
         composed = 0x020000
     variables = [
-        dip("Coin A", 1, 0x30, coin_a, 0),
-        dip("Coin B", 2, 0xC0, coin_b, 0),
+        coinage(coin_a, coin_b),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # No Turbo Shot here (Syl, 2026-12-25): the PCB's
         # native Rapid Shot button already covers it.
@@ -966,7 +1013,7 @@ def demonsworld_preset(variant="set12"):
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Start Stage",
+        ["Coinage", "Difficulty", "Start Stage",
          "Lives", "Bonus Life", "Invincibility", "Demo Sounds",
          "Region", "Flip Screen", "Service Mode"],
         composed,
@@ -999,14 +1046,8 @@ def fireshark_preset(variant="main"):
         # Coinage differs from Truxton: Coin A counts coins per
         # credit, Coin B credits per coin (upstream MRA ids).
         variables += [
-            dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                    ("2 Coins/1 Credit", 0x10),
-                                    ("3 Coins/1 Credit", 0x20),
-                                    ("4 Coins/1 Credit", 0x30)], 0),
-            dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
-                                    ("1 Coin/3 Credits", 0x40),
-                                    ("1 Coin/4 Credits", 0x80),
-                                    ("1 Coin/6 Credits", 0xC0)], 0),
+            coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
+                    [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
         ]
     if variant == "main":
         region_vars = [
@@ -1116,9 +1157,9 @@ def fireshark_preset(variant="main"):
             "Demo Sounds"]
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]
     orders = {
-        "main": (["Coin A", "Coin B"] + base +
+        "main": (["Coinage"] + base +
                  ["Region", "Region Notice"] + tail, 0x020000),
-        "territory": (["Coin A", "Coin B"] + base +
+        "territory": (["Coinage"] + base +
                       ["Region Notice"] + tail, 0x000000),
         "cabinet": (base + ["Cabinet"] + tail, 0x000001),
     }
@@ -1148,14 +1189,8 @@ def vimana_preset(region_default=2):
                ("Europe", 0x20000), ("Hong Kong", 0x30000),
                ("Korea", 0x40000), ("Taiwan", 0x50000)]
     variables = [
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("2 Coins/1 Credit", 0x10),
-                                ("3 Coins/1 Credit", 0x20),
-                                ("4 Coins/1 Credit", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
-                                ("1 Coin/3 Credits", 0x40),
-                                ("1 Coin/4 Credits", 0x80),
-                                ("1 Coin/6 Credits", 0xC0)], 0),
+        coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
+                [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # Start Stage / Start Loop (Syl, 2026-12-26): six
         # stages, plain numbers (no established names),
@@ -1187,7 +1222,7 @@ def vimana_preset(region_default=2):
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Start Stage",
+        ["Coinage", "Difficulty", "Start Stage",
          "Start Loop", "Lives", "Bonus Life", "Allow Continue",
          "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
@@ -1210,14 +1245,8 @@ def rallybike_preset():
     # the upstream USA/USA-1 labels said nothing (Syl,
     # 2026-12-25).
     variables = [
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("2 Coins/1 Credit", 0x10),
-                                ("3 Coins/1 Credit", 0x20),
-                                ("4 Coins/1 Credit", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
-                                ("1 Coin/3 Credits", 0x40),
-                                ("1 Coin/4 Credits", 0x80),
-                                ("1 Coin/6 Credits", 0xC0)], 0),
+        coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
+                [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         check("Allow Continue", 6, 15, 0, True),
         check("DIP Display", 12, 14, 1 << 14, False),
@@ -1241,7 +1270,7 @@ def rallybike_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Allow Continue",
+        ["Coinage", "Difficulty", "Allow Continue",
          "DIP Display", "Demo Sounds", "Region", "Cabinet",
          "Flip Screen", "Rotate screen", "Service Mode"],
         0x000001,  # DSWA=01 (Upright) DSWB=00 TJUMP=00
