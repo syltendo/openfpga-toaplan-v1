@@ -142,6 +142,24 @@ def weapons(smart=False):
                         for n, v in opts]}
 
 
+def orientation():
+    """Orientation (Syl, 2026-12-27): Flip Screen + Rotate
+    screen merged everywhere vertical, like Truxton. Status
+    bit 2 rotate, bit 23 flip, id 0 kept so saved Rotate
+    migrates to Upright/TATE; saved Flip (old id 9) is
+    folded in at install. DIP Flip bit covered by Service/
+    Cabinet masks, forced 0 towards the game."""
+    opts = [("Upright", 4), ("Upright flipped", (1 << 23) | 4),
+            ("TATE", 0), ("TATE flipped", 1 << 23)]
+    return {"name": "Orientation", "id": 0, "type": "list",
+            "enabled": True, "persist": True,
+            "address": "0xfb000000",
+            "mask": hex((~((1 << 23) | 4)) & 0xFFFFFFFF),
+            "defaultval": 0, "value": 4,
+            "options": [{"name": n, "value": hex(v)}
+                        for n, v in opts]}
+
+
 def status_list(name, var_id, shift, options, hi_bit=None):
     """Non-persistent list on free status-word bits (0xfb000000).
 
@@ -309,7 +327,7 @@ def validate_interact_preset(preset, expected_order, composed,
         sys.exit(f"settings menu order must be {expected_order}, "
                  f"got {actual_order}")
     if merged_orientation:
-        # Truxton (Syl, 2026-12-26): Flip Screen + Rotate
+        # Vertical games (Syl, 2026-12-27): Flip + Rotate
         # screen merged into one Orientation list on the
         # status word (bit 2 rotate, bit 23 flip) to free a menu
         # slot for Weapon at the APF maximum. The four
@@ -336,10 +354,11 @@ def validate_interact_preset(preset, expected_order, composed,
                 (~((1 << 23) | 4)) & 0xFFFFFFFF:
             sys.exit("Orientation must be the persistent "
                      "status bits 23+2 list, Upright default")
-        cabinet = by_name["Cabinet"]
-        if int(cabinet["mask"], 16) & 0b10:
-            sys.exit("Cabinet mask must cover the DIP Flip "
-                     "bit on Truxton")
+        if not any(v["address"] == "0xfa000000" and
+                   not (int(v["mask"], 16) & 0b10)
+                   for v in variables):
+            sys.exit("a DIP mask must cover the Flip bit "
+                     "on merged-Orientation games")
     elif rotate_default is None:
         if "Rotate screen" in by_name:
             sys.exit("horizontal game must not carry a dead "
@@ -720,16 +739,12 @@ def outzone_preset():
              ("Korea", 0x40000), ("Taiwan", 0x50000),
              ("Taiwan (Spacy)", 0x60000), ("USA (Romstar)", 0x70000),
              ("Hong Kong & China", 0x80000)], 0),
-        check("Flip Screen", 9, 1, 2, False),
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "value_off": 0},
+        orientation(),
         # Service Mode (DSWA bit 2); mask also covers the unused
         # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
+         "mask": hex((~(0x8007)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
@@ -739,8 +754,8 @@ def outzone_preset():
         ["Coinage", "Difficulty", "Weapons",
          "Start Stage", "Start Loop", "Lives", "Bonus Life",
          "Invincibility", "Demo Sounds", "Region",
-         "Flip Screen", "Rotate screen", "Service Mode"],
-        0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
+         "Orientation", "Service Mode"],
+        0x000000, merged_orientation=True)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset
 
 
@@ -1069,7 +1084,7 @@ def demonsworld_preset(variant="set12"):
         # DSWB bit 15, forced 0 in both states; no grey Default.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
+         "mask": hex((~(0x8007)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
@@ -1194,19 +1209,15 @@ def fireshark_preset(variant="main"):
         # USA (04) and USA (Romstar) (00); the upstream MRA's
         # USA-0/USA-1 labels hid that the first is Romstar.
         ] + region_vars + [
-        check("Flip Screen", 9, 1, 2, False),
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "value_off": 0},
+        orientation(),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
         # MRA); mask also covers the unused DSWA bit 0, forced 0
         # in both states.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
          # Cabinet variant: bit 0 is Cabinet, not unused.
-         "mask": hex((~(0x0004 if variant == "cabinet"
-                        else 0x0005)) & 0xFFFFFFFF),
+         "mask": hex((~(0x0006 if variant == "cabinet"
+                        else 0x0007)) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
@@ -1215,7 +1226,7 @@ def fireshark_preset(variant="main"):
             "Start Loop", "Lives",
             "Bonus Life", "Allow Continue", "Invincibility",
             "Demo Sounds"]
-    tail = ["Flip Screen", "Rotate screen", "Service Mode"]
+    tail = ["Orientation", "Service Mode"]
     orders = {
         "main": (["Coinage"] + base +
                  ["Region", "Region Notice"] + tail, 0x020000),
@@ -1224,7 +1235,8 @@ def fireshark_preset(variant="main"):
         "cabinet": (base + ["Cabinet"] + tail, 0x000001),
     }
     order, composed = orders[variant]
-    validate_interact_preset(preset, order, composed)
+    validate_interact_preset(preset, order, composed,
+                             merged_orientation=True)
     return preset
 
 
@@ -1269,14 +1281,10 @@ def vimana_preset(region_default=2):
         auto_bomb(),
         check("Demo Sounds", 7, 3, 0, True),
         dip("Region", 11, 0xFF0000, regions, region_default),
-        check("Flip Screen", 9, 1, 2, False),
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "value_off": 0},
+        orientation(),
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~0x0005) & 0xFFFFFFFF),
+         "mask": hex((~0x0007) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
@@ -1286,8 +1294,9 @@ def vimana_preset(region_default=2):
         ["Coinage", "Difficulty", "Start Stage",
          "Start Loop", "Lives", "Bonus Life", "Allow Continue",
          "Invincibility", "Auto Bomb", "Demo Sounds", "Region",
-         "Flip Screen", "Rotate screen", "Service Mode"],
-        regions[region_default][1], turbo=False)
+         "Orientation", "Service Mode"],
+        regions[region_default][1], turbo=False,
+        merged_orientation=True)
     return preset
 
 
@@ -1317,14 +1326,10 @@ def rallybike_preset():
              ("Europe", 0x2000), ("USA (Romstar)", 0x3000)], 0),
         dip("Cabinet", 8, 0x0001,
             [("Cocktail", 0), ("Upright", 1)], 1),
-        check("Flip Screen", 9, 1, 2, False),
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "value_off": 0},
+        orientation(),
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~0x0004) & 0xFFFFFFFF),
+         "mask": hex((~0x0006) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
@@ -1333,9 +1338,9 @@ def rallybike_preset():
         preset,
         ["Coinage", "Difficulty", "Allow Continue",
          "DIP Display", "Demo Sounds", "Region", "Cabinet",
-         "Flip Screen", "Rotate screen", "Service Mode"],
+         "Orientation", "Service Mode"],
         0x000001,  # DSWA=01 (Upright) DSWB=00 TJUMP=00
-        turbo=False)
+        turbo=False, merged_orientation=True)
     return preset
 
 

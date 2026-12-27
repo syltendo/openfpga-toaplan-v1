@@ -13,13 +13,11 @@
 // in the opposite physical direction, exactly as the old
 // Flip/Rotate combination intended.
 //
-// Other vertical global-flip games (Out Zone pcb 2, Fire
-// Shark 5, Vimana 6): Flip Screen DIP forces the rendering
-// flip and the DIP bit towards the game is held at 0 (no
-// double flip). Rally Bike (7, no global sprite flip) and
-// the horizontal games (Zero Wing 0, Hellfire 3, Demon's
-// World 8) keep the DIP feed untouched, force = 0. The
-// leaked status bit 23 must never affect a non-Truxton game.
+// All vertical games (Out Zone 2, Fire Shark 5, Vimana 6,
+// Rally Bike 7) now carry merged Orientation like Truxton:
+// status bit 23 forces rendering flip, DIP held 0. Horizontal
+// games (Zero Wing 0, Hellfire 3, Demon's World 8) keep DIP
+// feed, force=0, leaked status bit ignored.
 // Run: iverilog -o /tmp/tb_orient sim/tb_toaplan_orientation.v \
 //        hdl/toaplan_orientation.v && vvp /tmp/tb_orient
 `timescale 1ns/1ps
@@ -70,19 +68,18 @@ module tb_toaplan_orientation;
         expect("truxton dip flip ignored 0",  0, 0, 0);
         dip_flip = 0;
 
-        // Other vertical global-flip games: DIP flip forces
-        // rendering, DIP bit held at 0, status leak ignored.
-        for (i = 0; i < 3; i = i + 1) begin
-            pcb = (i == 0) ? 2 : (i == 1) ? 5 : 6;
-            status_flip = 1; dip_flip = 0;
-            expect("vertical flip off, leak ignored", 0, 0, 0);
-            dip_flip = 1;
+        // Other vertical games incl Rally: status flip forces.
+        for (i = 0; i < 4; i = i + 1) begin
+            pcb = (i == 0) ? 2 : (i == 1) ? 5 : (i == 2) ? 6 : 7;
+            status_flip = 0; dip_flip = 1;
+            expect("vertical flip off, dip ignored", 0, 0, 0);
+            status_flip = 1;
             expect("vertical flip on forced",         1, 1, 0);
         end
 
-        // Rally Bike + horizontal games: DIP feed untouched.
-        for (i = 0; i < 4; i = i + 1) begin
-            pcb = (i == 0) ? 7 : (i == 1) ? 0 : (i == 2) ? 3 : 8;
+        // Horizontal games: DIP feed untouched.
+        for (i = 0; i < 3; i = i + 1) begin
+            pcb = (i == 0) ? 0 : (i == 1) ? 3 : 8;
             status_flip = 1; dip_flip = 0;
             expect("dip-feed flip off, leak ignored", 0, 0, 0);
             dip_flip = 1;

@@ -1422,14 +1422,19 @@ wire [9:0] curr_x = tile_flip_eff ? tile_x_flipped - x :  tile_x_unflipped + x;
 wire [9:0] curr_y = tile_flip_eff ? tile_y_flipped - y :  tile_y_unflipped + y;
 
 reg  [9:0] y;
-// Rally Bike: no global sprite flip (per-sprite flip bits instead),
-// y is taken as-is and x folds tile_flip_eff + per-sprite flip_x
-wire [9:0] y_flipped = is_rally ? y
+// Rally Bike: no global sprite flip (per-sprite flip bits instead).
+// Orientation flip_force mirrors sprite geometry in hardware
+// (Syl, 2026-12-27, reserve: needs hardware check): scanline
+// mirrored 239-y and buffer x mirrored 319-(pos+pixel), which
+// reverses row/column order without touching per-sprite bits.
+wire [9:0] rb_pixel_x = rb_sprite_flip_x ? {6'b0, ~sprite_x[3:0]}
+                                         : {6'b0, sprite_x[3:0]};
+wire [9:0] y_flipped = is_rally ? (flip_force ? (10'd239 - y) : y)
     : ( sprite_flip_eff ? (240 - y ) + scroll_y_offset : y + scroll_y_offset);
 wire [9:0] sprite_buf_x = is_rally
-    ? ( {9'b0, tile_flip_eff} + ( rb_sprite_flip_x
-          ? (rb_sprite_pos_x + ~sprite_x)
-          : (rb_sprite_pos_x + sprite_x) ) )
+    ? (flip_force ? (10'd319 - (rb_sprite_pos_x + rb_pixel_x))
+                  : ({9'b0, tile_flip_eff} +
+                     rb_sprite_pos_x + rb_pixel_x))
     : ( sprite_flip_eff ? 320 - (sprite_x + sprite_pos_x )
                     : sprite_x + sprite_pos_x );
 
