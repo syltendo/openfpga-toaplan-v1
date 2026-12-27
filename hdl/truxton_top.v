@@ -251,12 +251,16 @@ always @(posedge clk_sys) prog_we_d <= core_sdram_we & core_sdram_req;
 // flip_force into toaplan_v1) for Truxton and the other
 // vertical global-flip games (Out Zone, Fire Shark,
 // Vimana); the DIP bit towards those games is held at 0 so
-// nothing flips twice. Upright / Upright flipped keep the
-// same scaler sense routing as before.
+// nothing flips twice. 180 degrees (Rotate ON + flip) is
+// the opposite scaler sense alone: forcing the rendering
+// flip there too cancelled back to upright with top-of-
+// screen glitches (Syl hardware, 2026-12-27), so flip_force
+// is gated to Rotate OFF (90 CCW) in toaplan_orientation.
 wire flip_eff, flip_force, sw_flip;
 toaplan_orientation u_orientation(
     .pcb         ( pcb        ),
     .status_flip ( status[23] ),
+    .status_rotate ( status[2] ),
     .dip_flip    ( dipsw[1]   ),
     .flip_eff    ( flip_eff   ),
     .flip_force  ( flip_force ),

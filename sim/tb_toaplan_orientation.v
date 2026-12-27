@@ -3,15 +3,15 @@
 // 2026-12-27) and the same-class audit of the other games.
 //
 // Truxton Orientation choices (status bit 2 rotate, bit 23
-// flip): Upright = rotate 1 flip 0, Upright flipped = 1/1,
-// TATE = 0/0, TATE flipped = 0/1. With rotate OFF the scaler
+// flip), degree labels: 0 = rotate 1 flip 0, 180 = 1/1,
+// 90 CW = 0/0, 90 CCW = 0/1. With rotate OFF the scaler
 // does no rotation (jtframe_pocket_base video_sel = 0), so
-// TATE flipped must differ from TATE in the rendering flip
-// (flip_force) -- that is the regression this pins. With
-// rotate ON, Upright flipped must flip both the scaler sense
-// (flip_eff) and the rendering, cancelling back to upright
-// in the opposite physical direction, exactly as the old
-// Flip/Rotate combination intended.
+// 90 CCW must differ from 90 CW in the rendering flip
+// (flip_force) -- that is the first regression this pins.
+// With rotate ON, 180 must flip ONLY the scaler sense
+// (flip_eff): forcing the rendering flip there too cancels
+// back to upright with top-of-screen glitches (Syl
+// hardware, 2026-12-27) -- the second regression.
 //
 // All vertical games (Out Zone 2, Fire Shark 5, Vimana 6,
 // Rally Bike 7) now carry merged Orientation like Truxton:
@@ -23,12 +23,13 @@
 `timescale 1ns/1ps
 module tb_toaplan_orientation;
     reg  [3:0] pcb = 0;
-    reg        status_flip = 0, dip_flip = 0;
+    reg        status_flip = 0, status_rotate = 0, dip_flip = 0;
     wire       flip_eff, flip_force, sw_flip;
     integer    errors = 0;
     integer    i;
 
     toaplan_orientation dut(.pcb(pcb), .status_flip(status_flip),
+                            .status_rotate(status_rotate),
                             .dip_flip(dip_flip),
                             .flip_eff(flip_eff),
                             .flip_force(flip_force),
@@ -52,15 +53,19 @@ module tb_toaplan_orientation;
     endtask
 
     initial begin
-        // Truxton (pcb 4): flip from Orientation status bit 23,
-        // DIP bit towards the game held at 0, rendering forced.
-        // Upright / TATE (flip 0) and Upright flipped / TATE
-        // flipped (flip 1) differ only in flip here; rotate
-        // (status bit 2) gates the scaler in jtframe base.
-        pcb = 4; dip_flip = 0; status_flip = 0;
-        expect("truxton upright/tate",        0, 0, 0);
+        // Truxton (pcb 4): the four degree choices. 0 and
+        // 90 CW render native (force 0); 90 CCW forces the
+        // rendering flip (scaler idle); 180 flips only the
+        // scaler sense (force 0, no cancelling pair).
+        pcb = 4; dip_flip = 0;
+        status_rotate = 1; status_flip = 0;
+        expect("truxton 0 deg",               0, 0, 0);
         status_flip = 1;
-        expect("truxton upright-flipped/tate-flipped", 1, 1, 0);
+        expect("truxton 180 deg scaler only", 1, 0, 0);
+        status_rotate = 0; status_flip = 0;
+        expect("truxton 90 CW",               0, 0, 0);
+        status_flip = 1;
+        expect("truxton 90 CCW forced",       1, 1, 0);
         // A leaked/preset DIP flip must not double-flip Truxton.
         dip_flip = 1;
         expect("truxton dip flip ignored",    1, 1, 0);
@@ -68,14 +73,21 @@ module tb_toaplan_orientation;
         expect("truxton dip flip ignored 0",  0, 0, 0);
         dip_flip = 0;
 
-        // Other vertical games incl Rally: status flip forces.
+        // Other vertical games incl Rally: same four choices,
+        // same gating (180 scaler-only, 90 CCW forced).
         for (i = 0; i < 4; i = i + 1) begin
             pcb = (i == 0) ? 2 : (i == 1) ? 5 : (i == 2) ? 6 : 7;
-            status_flip = 0; dip_flip = 1;
-            expect("vertical flip off, dip ignored", 0, 0, 0);
+            dip_flip = 1;
+            status_rotate = 1; status_flip = 0;
+            expect("vertical 0 deg, dip ignored", 0, 0, 0);
             status_flip = 1;
-            expect("vertical flip on forced",         1, 1, 0);
+            expect("vertical 180 scaler only",    1, 0, 0);
+            status_rotate = 0; status_flip = 0;
+            expect("vertical 90 CW",              0, 0, 0);
+            status_flip = 1;
+            expect("vertical 90 CCW forced",      1, 1, 0);
         end
+        dip_flip = 0; status_rotate = 0;
 
         // Horizontal games: DIP feed untouched.
         for (i = 0; i < 3; i = i + 1) begin

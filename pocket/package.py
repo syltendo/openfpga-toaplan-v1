@@ -149,8 +149,15 @@ def orientation():
     migrates to Upright/TATE; saved Flip (old id 9) is
     folded in at install. DIP Flip bit covered by Service/
     Cabinet masks, forced 0 towards the game."""
-    opts = [("Upright", 4), ("Upright flipped", (1 << 23) | 4),
-            ("TATE", 0), ("TATE flipped", 1 << 23)]
+    # Labels in degrees (Syl, 2026-12-27): 0 = old Upright
+    # (scaler rotation 270 makes the CCW-native raster
+    # upright), 90 CW = old TATE (no scaler rotation, image
+    # top points right), 90 CCW = old TATE flipped (render
+    # flipped 180, top points left), 180 = old Upright
+    # flipped. Values unchanged, so saved choices migrate
+    # by raw value; default stays 0 degrees (value 4).
+    opts = [("0°", 4), ("90° CW", 0),
+            ("90° CCW", 1 << 23), ("180°", (1 << 23) | 4)]
     return {"name": "Orientation", "id": 0, "type": "list",
             "enabled": True, "persist": True,
             "address": "0xfb000000",
@@ -343,9 +350,8 @@ def validate_interact_preset(preset, expected_order, composed,
         names = [o["name"] for o in orient["options"]]
         values = [int(o["value"], 16)
                   for o in orient["options"]]
-        if names != ["Upright", "Upright flipped", "TATE",
-                     "TATE flipped"] or \
-                values != [4, (1 << 23) | 4, 0, 1 << 23] or \
+        if names != ["0°", "90° CW", "90° CCW", "180°"] or \
+                values != [4, 0, 1 << 23, (1 << 23) | 4] or \
                 orient["address"] != "0xfb000000" or \
                 orient["defaultval"] != 0 or \
                 orient["value"] != 4 or \
@@ -353,7 +359,7 @@ def validate_interact_preset(preset, expected_order, composed,
                 int(orient["mask"], 16) != \
                 (~((1 << 23) | 4)) & 0xFFFFFFFF:
             sys.exit("Orientation must be the persistent "
-                     "status bits 23+2 list, Upright default")
+                     "status bits 23+2 list, 0 degrees default")
         if not any(v["address"] == "0xfa000000" and
                    not (int(v["mask"], 16) & 0b10)
                    for v in variables):
@@ -642,21 +648,23 @@ def truxton_preset():
         # kept so a saved Rotate value still lands on
         # Upright/TATE), status bit 23 = flip (the old Flip
         # Screen DIP, id 9 retired; a saved Flip ON does not
-        # migrate, re-choose Upright flipped once). Upright
-        # is the old Rotate ON + Flip OFF default; TATE is
-        # Rotate OFF for a physically rotated docked screen,
-        # flipped picks the rotation direction.
+        # migrate, re-choose 180 degrees once). 0 degrees
+        # is the old Rotate ON + Flip OFF default; 90 CW/CCW
+        # are Rotate OFF for a physically rotated docked
+        # screen, flip picks the direction (CW = old TATE,
+        # image top right; CCW = old TATE flipped, top
+        # left); 180 is old Upright flipped.
         {"name": "Orientation", "id": 0, "type": "list",
          "enabled": True, "persist": True,
          "address": "0xfb000000",
          "mask": hex((~((1 << 23) | 4)) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4,
-         "options": [{"name": "Upright", "value": hex(4)},
-                     {"name": "Upright flipped",
-                      "value": hex((1 << 23) | 4)},
-                     {"name": "TATE", "value": hex(0)},
-                     {"name": "TATE flipped",
-                      "value": hex(1 << 23)}]},
+         "options": [{"name": "0°", "value": hex(4)},
+                     {"name": "90° CW", "value": hex(0)},
+                     {"name": "90° CCW",
+                      "value": hex(1 << 23)},
+                     {"name": "180°",
+                      "value": hex((1 << 23) | 4)}]},
         # Service Mode (DSWA bit 2, "NORMAL GAME" on the game's own
         # DIP screen) and DIP Display (DSWB bit 6, overall bit 14)
         # are two different switches, not the same thing: Service

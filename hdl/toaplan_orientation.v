@@ -23,9 +23,19 @@
 // it cannot flip twice. A cocktail turn flip written by the
 // program still composes (XOR), it just gains the chosen
 // base orientation. The scaler rotation sense keeps following
-// flip_eff exactly as before, so Upright / Upright flipped
-// are unchanged in effect: sense flip + rendering flip cancel
-// back to upright, in the opposite physical direction.
+// flip_eff exactly as before.
+//
+// 180-degree bug (Syl hardware, 2026-12-27): with Rotate ON
+// (0 / 180 degrees) flip_force was ALSO on at 180, so the
+// rendering flip and the opposite scaler sense cancelled back
+// to upright -- image straight like 0 degrees, with visual
+// glitches at the top of the screen from the forced tile/
+// sprite flip. At 180 the opposite scaler sense alone gives
+// the clean upside-down image, so flip_force is now gated to
+// Rotate OFF only (90 CCW, where the scaler does nothing and
+// the rendering flip is the only way to pick the direction).
+// Same class on every vertical game: Out Zone, Fire Shark,
+// Vimana and Rally Bike all shared the cancelling pair.
 //
 // Orientation merge everywhere vertical (Syl, 2026-12-27):
 // Out Zone, Fire Shark, Vimana and Rally Bike now carry the
@@ -42,6 +52,7 @@
 module toaplan_orientation(
     input  wire [3:0] pcb,
     input  wire       status_flip, // Orientation bit 23
+    input  wire       status_rotate, // Orientation bit 2
     input  wire       dip_flip,    // DSWA bit 1 from the preset
     output wire       flip_eff,    // scaler rotation sense source
     output wire       flip_force,  // XOR into tile/sprite flip
@@ -54,6 +65,6 @@ module toaplan_orientation(
                       (pcb == 4'd7);
 
     assign flip_eff   = force_game ? status_flip : dip_flip;
-    assign flip_force = force_game ? flip_eff : 1'b0;
+    assign flip_force = (force_game && !status_rotate) ? flip_eff : 1'b0;
     assign sw_flip    = force_game ? 1'b0 : flip_eff;
 endmodule
