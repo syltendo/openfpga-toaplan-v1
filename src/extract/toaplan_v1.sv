@@ -235,6 +235,7 @@ reg [7:0] z80_dswb;
 // Truxton Invincibility force (truxton_invincible, instantiated
 // at the main RAM below where the state-word snoop signals are).
 wire invincible_force;
+wire fs_force_inv;
 reg [7:0] z80_tjump;
 reg [7:0] system;
 
@@ -251,12 +252,12 @@ always @ ( posedge clk_sys ) begin
     end else if ( pcb == 4 && scroll_debug == 1 ) begin
         // truxton debug options
         z80_dswa  <= { sw0[7:3], sw0[2] | scroll_debug | invincible_force, sw0[1:0] };
-        z80_dswb  <= sw1;
+        z80_dswb  <= { sw1[7], sw1[6] | fs_force_inv, sw1[5:0] };
         system    <= { vbl, start2, start1, coin_b, coin_a, service, key_tilt, key_service };
     end else begin
         // default
         z80_dswa  <= { sw0[7:3], sw0[2] | invincible_force, sw0[1:0] };
-        z80_dswb  <= sw1;
+        z80_dswb  <= { sw1[7], sw1[6] | fs_force_inv, sw1[5:0] };
         system    <= { vbl, start2, start1, coin_b, coin_a, service, key_tilt, key_service };
     end
 end
@@ -2376,9 +2377,21 @@ wire fsab_subst,ozab_subst,vmab_subst;
 wire [15:0] fsab_subst_data,ozab_subst_data,vmab_subst_data;
 wire fsab_req,vmab_req; wire [13:0] fsab_addr,vmab_addr;
 wire [15:0] fsab_data,vmab_data; wire fsab_ack,vmab_ack;
+wire fs_hitbox_subst; wire [15:0] fs_hitbox_subst_data;
+wire fs_hitbox_b_req; wire [13:0] fs_hitbox_b_addr;
+wire [15:0] fs_hitbox_b_data; wire fs_hitbox_b_ack;
+fireshark_hitbox u_fireshark_hitbox(
+ .clk(clk_sys),.rst(reset),.en(pcb==pcb_fire_shark),.fs_1p(fs_1p),
+ .setting(truxton_small),.inv_setting(truxton_invincible),
+ .in_game(fireshark_in_game),.cpu_cen(clk_10M),
+ .ram_word_wr(ram_word_wr),.cpu_a(cpu_a[23:1]),.cpu_dout(cpu_dout),
+ .subst(fs_hitbox_subst),.subst_data(fs_hitbox_subst_data),
+ .force_inv(fs_force_inv),.b_req(fs_hitbox_b_req),
+ .b_addr(fs_hitbox_b_addr),.b_data(fs_hitbox_b_data),
+ .b_ack(fs_hitbox_b_ack));
 fireshark_autobomb u_fireshark_autobomb(
  .clk(clk_sys),.rst(reset),.en(pcb==pcb_fire_shark),.fs_1p(fs_1p),
- .setting(truxton_autobomb),.invincible(sw1[6]|sw0[2]),
+ .setting(truxton_autobomb),.invincible(sw1[6]|sw0[2]|fs_force_inv),
  .in_game(fireshark_in_game),.paused(pause_request),.vbl(vbl),
  .cpu_cen(clk_10M),.ram_wr_uds(ram_cs&!cpu_rw&!cpu_uds_n),
  .ram_wr_lds(ram_cs&!cpu_rw&!cpu_lds_n),.cpu_a(cpu_a[23:1]),
@@ -2657,6 +2670,7 @@ demonsworld_stage u_demonsworld_stage(
 );
 wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
                           fsab_subst ? fsab_subst_data :
+                          fs_hitbox_subst ? fs_hitbox_subst_data :
                           ozab_subst ? ozab_subst_data :
                           vmab_subst ? vmab_subst_data :
                           dw_subst ? dw_subst_data :
@@ -2726,12 +2740,17 @@ assign      dw_b_ack    = dw_b_req && !dsp_active &&
                           !stage_b_wr && stage_bseq == 3'd0 &&
                           !weapon_live_ack && !oz_b_ack &&
                           !fs_b_req && !vm_b_ack && !fsab_ack && !vmab_ack;
+assign      fs_hitbox_b_ack = fs_hitbox_b_req && !stage_b_wr &&
+                           stage_bseq == 3'd0 && !weapon_live_ack &&
+                           !autobomb_ack && !fsab_ack && !vmab_ack &&
+                           !oz_b_ack && !fs_b_req && !vm_b_ack &&
+                           !dw_b_ack && !hitbox_b_ack;
 assign      hitbox_b_ack = hitbox_b_req && !stage_b_wr &&
                            stage_bseq == 3'd0 && !weapon_live_ack &&
                            !autobomb_ack && !fsab_ack && !vmab_ack &&
                            !oz_b_ack && !fs_b_req && !vm_b_ack &&
                            !dw_b_ack;
-wire        port_b_wr   = stage_b_wr || weapon_live_ack || hitbox_b_ack ||
+wire        port_b_wr   = stage_b_wr || weapon_live_ack || hitbox_b_ack || fs_hitbox_b_ack ||
                           autobomb_ack || fsab_ack || vmab_ack ||
                           oz_b_ack || fs_b_req || vm_b_ack || dw_b_ack;
 wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
@@ -2742,6 +2761,7 @@ wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
                           fs_b_req ? fs_b_addr :
                           vm_b_ack ? vm_b_addr :
                           dw_b_ack ? dw_b_addr :
+                          fs_hitbox_b_ack ? fs_hitbox_b_addr :
                           hitbox_b_ack ? hitbox_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
@@ -2752,6 +2772,7 @@ wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
                           fs_b_req ? fs_b_data :
                           vm_b_ack ? vm_b_data :
                           dw_b_ack ? dw_b_data :
+                          fs_hitbox_b_ack ? fs_hitbox_b_data :
                           hitbox_b_ack ? hitbox_b_data :
                           stage_b_data;
 

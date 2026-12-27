@@ -495,7 +495,7 @@ def validate_interact_preset(preset, expected_order, composed,
         sys.exit("Truxton Invincibility is merged into Hitbox")
     hit = by_name.get("Hitbox")
     if hit is not None:
-        if (hit["id"] != 20 or hit["type"] != "list"
+        if (hit["id"] not in (20, 12) or hit["type"] != "list"
                 or hit["address"] != "0xfb000000"
                 or not hit["persist"] or hit["defaultval"] != 0
                 or hit["value"] != 0
@@ -505,8 +505,9 @@ def validate_interact_preset(preset, expected_order, composed,
                 [0, 1 << 26, 1 << 20]
                 or int(hit["mask"], 16) !=
                 (~((1 << 20) | (1 << 26))) & 0xFFFFFFFF):
-            sys.exit("Truxton Hitbox must be the persistent "
-                     "Normal/Small/Invincible list, id 20, "
+            sys.exit("Hitbox must be the persistent "
+                     "Normal/Small/Invincible list, id 20 "
+                     "(Truxton) or 12 (Fire Shark), "
                      "Normal by default")
     # Truxton Weapon (Syl, 2026-12-26): non-persistent status
     # bits 22:21 list, Original by default (core touches
@@ -1228,10 +1229,25 @@ def fireshark_preset(variant="main"):
              ("100k", 0x800), ("None", 0xC00)], 0),
         # "Continue Play" in the upstream MRA.
         check("Allow Continue", 6, 15, 0, True),
-        # "No Death/Stop Mode" upstream: same DSWB bit 14 debug
-        # switch, uniform label Invincibility (Syl, 2026-12-25);
-        # also enables the P2-Start pause and debug combos.
-        check("Invincibility", 12, 14, 1 << 14, False),
+        # Hitbox (Syl, 2026-12-27): Normal / Small /
+        # Invincible in the old Invincibility slot, id 12
+        # kept so a saved Invincibility migrates to
+        # Invincible at install. Invincible forces the
+        # DSWB bit 14 no-death DIP in a real game only
+        # (fireshark_hitbox); Small is status bit 26 and
+        # halves the ship window (24x16 -> 12x8 Fire
+        # Shark/Korea harder, 24x12 -> 12x6 Same!/Korea
+        # easier) from the next life, capsule pickup
+        # compensated. The DIP bit itself is covered by
+        # the Service Mode mask below, forced 0.
+        {"name": "Hitbox", "id": 12, "type": "list",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~((1 << 20) | (1 << 26))) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 0,
+         "options": [{"name": "Normal", "value": hex(0)},
+                     {"name": "Small", "value": hex(1 << 26)},
+                     {"name": "Invincible",
+                      "value": hex(1 << 20)}]},
         # "Advertise Sound" in the upstream MRA.
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP bits 17,18; the mask also covers the
@@ -1248,15 +1264,15 @@ def fireshark_preset(variant="main"):
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
          # Cabinet variant: bit 0 is Cabinet, not unused.
-         "mask": hex((~(0x0006 if variant == "cabinet"
-                        else 0x0007)) & 0xFFFFFFFF),
+         "mask": hex((~(0x4006 if variant == "cabinet"
+                        else 0x4007)) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     base = ["Difficulty", "Weapons", "Start Stage",
             "Start Loop", "Lives",
-            "Bonus Life", "Allow Continue", "Invincibility",
+            "Bonus Life", "Allow Continue", "Hitbox",
             "Demo Sounds"]
     tail = ["Orientation", "Service Mode"]
     orders = {
