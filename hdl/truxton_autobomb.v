@@ -125,13 +125,28 @@ module truxton_autobomb #(
     wire bomb_active  = bomb_hdr != 16'd0;
     wire grace_active = grace != 8'd0;
     wire header_wr    = cpu_cen && ram_wr_uds && cpu_a == HEADER;
+    // Substitution is a LEVEL, never gated with cpu_cen
+    // (hardware bug 2026-12-27, Syl: the bomb fired but the
+    // ship died at the same time). fx68k asserts the write
+    // strobes while clk_10M is low and the work RAM is
+    // clocked BY clk_10M (clock_a in toaplan_v1), so it
+    // captures ram_data_in on the clk_10M rising edge: a
+    // cpu_cen-gated subst only rises with that same edge and
+    // the substituted byte reaches the RAM data input after
+    // the original hit byte was captured, while this
+    // module's clk_sys state still queues the bomb. Every
+    // other subst in the core is a level for this reason
+    // (see fireshark_stage). cpu_cen only pulses the state
+    // updates below, once per write.
+    wire header_lvl   = ram_wr_uds && cpu_a == HEADER;
     // A fresh fatal contact: hit bit rising, dying bit clear.
-    wire hit_rise     = header_wr && cpu_dout[14] &&
+    wire hit_rise     = header_lvl && cpu_dout[14] &&
                         !header_hi[6] && !cpu_dout[13];
     wire save         = en && setting && in_game && !invincible &&
                         hit_rise &&
                         (stock != 16'd0 || grace_active ||
                          bomb_active);
+    wire save_pulse   = save && cpu_cen;
     assign subst      = save;
     assign subst_data = {cpu_dout[15:8] & 8'hbf, cpu_dout[7:0]};
     // The real bomb button edge, rest of the flags preserved.
@@ -177,17 +192,17 @@ module truxton_autobomb #(
                 delay    <= 4'd0;
                 bomb_req <= 1'b0;
             end else begin
-                if (save && !grace_active && !bomb_active &&
+                if (save_pulse && !grace_active && !bomb_active &&
                     stock != 16'd0) begin
                     // Fatal hit with stock and no bomb out:
                     // start the grace window and queue the
                     // real bomb edge a few cycles later.
                     grace <= GRACE_FRAMES;
                     delay <= 4'd15;
-                end else if (save && grace_active) begin
+                end else if (save_pulse && grace_active) begin
                     // Neighbouring bullet inside the window:
                     // suppressed for free, window unchanged.
-                end else if (save && bomb_active) begin
+                end else if (save_pulse && bomb_active) begin
                     // Hit while a bomb is already out (its
                     // active bit restored, slot still busy):
                     // suppress and cover the rest of the bomb

@@ -58,16 +58,34 @@ module tb_truxton_autobomb;
             input uds, input lds,
             input exp_subst, input [255:0] what);
         begin
+            // Real timing (hardware bug 2026-12-27: bomb fired
+            // but the ship died anyway): fx68k asserts the
+            // write strobes while clk_10M is low, and the work
+            // RAM is clocked BY clk_10M (clock_a), so it
+            // captures ram_data_in on the clk_10M rising edge.
+            // subst must therefore be a LEVEL, already up
+            // before cpu_cen rises; gating it with cpu_cen
+            // makes the substituted byte arrive after the RAM
+            // has captured the original hit byte, while the
+            // module state (clocked on clk_sys) still queues
+            // the bomb -- bomb and death together.
             @(negedge clk);
             cpu_a = addr; cpu_dout = data;
-            ram_wr_uds = uds; ram_wr_lds = lds; cpu_cen = 1;
+            ram_wr_uds = uds; ram_wr_lds = lds; cpu_cen = 0;
             #1;
             if( subst !== exp_subst ||
                 (exp_subst &&
                  subst_data[15:8] !== (data[15:8] & 8'hbf)) ) begin
                 errors = errors + 1;
-                $display("FAIL %0s: subst=%b data=%h expected %b",
+                $display("FAIL %0s: subst=%b data=%h expected %b before cen",
                          what, subst, subst_data, exp_subst);
+            end
+            cpu_cen = 1;
+            #1;
+            if( subst !== exp_subst ) begin
+                errors = errors + 1;
+                $display("FAIL %0s: subst=%b expected %b during cen",
+                         what, subst, exp_subst);
             end
             @(posedge clk);
             @(negedge clk);

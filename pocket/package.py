@@ -52,7 +52,7 @@ def dip(name, var_id, mask, options, default):
 def coinage(coin_a, coin_b):
     """Coin A + Coin B merged into one Coinage list (Syl,
     2026-12-27, every game and alternative that had the two
-    entries; Same! Same! Same! (1P) has no coin DIPs at all
+    entries; Same! Same! Same! (1P, Checkpoints) has no coin DIPs at all
     and is unchanged). One choice drives both coin slots at
     the same step of their own tables, so the composed DIP
     byte is identical to selecting that step in both old
@@ -699,7 +699,7 @@ def hellfire_preset(variant="main"):
     # Alternative (Syl, 2026-12-26): the 1P set (hellfire1),
     # alternating players. Same board/layout; DSWA bit 0 becomes
     # Cabinet (Upright default) and DSWB bit 15 Allow Continue
-    # (Yes default), mirroring Zero Wing (1P); Region keeps the
+    # (Yes default), mirroring Zero Wing (1P, Checkpoints); Region keeps the
     # fixed TJUMP bits 16,17 wiring with Japan default. Start
     # Stage/Loop ride the same status bits, substituted at the
     # 1P set's own RAM addresses (hellfire_stage, MOD 0x8038).
@@ -1431,7 +1431,7 @@ MRA_OUTZONEH = (MRA_OUTZONE
 # upstream ids flatten MAME's region-conditional coinage into
 # 7/8 entries for a 2-bit switch, which no MRA reader can show.
 MRA_HELLFIRE = """<misterromdescription>
-    <name>Hellfire (2P Set)</name>
+    <name>Hellfire (2P, Instant respawn)</name>
     <setname>hellfire</setname>
     <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
@@ -1494,7 +1494,7 @@ MRA_HELLFIRE = """<misterromdescription>
 </misterromdescription>
 """
 
-# Hellfire (1P set) alternative MRA (Syl, 2026-12-26): same
+# Hellfire (1P, Checkpoints) alternative MRA (Syl, 2026-12-26): same
 # layout as the 2P set in this core (audio at 0x200000, total
 # 0x208000); only the program pair and the Cabinet / Allow
 # Continue switches differ. Region keeps the fixed TJUMP
@@ -1502,8 +1502,8 @@ MRA_HELLFIRE = """<misterromdescription>
 # set's correction. Rotation is Horizontal (the main set's
 # MRA still says Vertical (CCW), a metadata leftover).
 MRA_HELLFIRE1 = (MRA_HELLFIRE
-    .replace("<name>Hellfire (2P Set)</name>",
-             "<name>Hellfire (1P Set)</name>")
+    .replace("<name>Hellfire (2P, Instant respawn)</name>",
+             "<name>Hellfire (1P, Checkpoints)</name>")
     .replace("<setname>hellfire</setname>",
              "<setname>hellfire1</setname>")
     .replace("<rotation>Vertical (CCW)</rotation>",
@@ -1531,7 +1531,7 @@ MRA_HELLFIRE1 = (MRA_HELLFIRE
 # does not expose (it also ORs into both Start bits in the game
 # logic, pcb 0 branch of toaplan_v1.sv).
 MRA_ZEROWING = """<misterromdescription>
-    <name>Zero Wing (2P Set)</name>
+    <name>Zero Wing (2P, Instant respawn)</name>
     <setname>zerowing</setname>
     <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
@@ -1598,14 +1598,14 @@ MRA_ZEROWING = """<misterromdescription>
 </misterromdescription>
 """
 
-# Zero Wing (1P set) alternative MRA: same layout as the 2P
+# Zero Wing (1P, Checkpoints) alternative MRA: same layout as the 2P
 # set in this core (audio at 0x200000, total 0x208000 -- the
 # consolidated upstream MRA pads to 0x288000, which this core
 # does not use); only the program pair and the Cabinet / Allow
 # Continue / Region switches differ. Region defaults to Japan.
 MRA_ZEROWING1 = (MRA_ZEROWING
-    .replace("<name>Zero Wing (2P Set)</name>",
-             "<name>Zero Wing (1P Set)</name>")
+    .replace("<name>Zero Wing (2P, Instant respawn)</name>",
+             "<name>Zero Wing (1P, Checkpoints)</name>")
     .replace("<setname>zerowing</setname>",
              "<setname>zerowing1</setname>")
     .replace("<region>USA</region>", "<region>Japan</region>")
@@ -1632,7 +1632,7 @@ MRA_ZEROWING1 = (MRA_ZEROWING
 # offset 0x280000, past the gfx2 FF pad, so the assembled ROM is
 # 0x288000 bytes.
 MRA_FIRESHARK = """<misterromdescription>
-    <name>Fire Shark</name>
+    <name>Fire Shark (2P, Instant respawn)</name>
     <setname>fireshrk</setname>
     <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
@@ -1804,7 +1804,7 @@ MRA_SAMESAME2 = fireshark_mra(
     [("o17_09x.8j", "3472e03e"), ("o17_10x.8l", "a3ac49b5")],
     _FS_MAIN2, "0x30000")
 MRA_SAMESAME = fireshark_mra(
-    "Same! Same! Same! (1P set)", "samesame", "Japan", 1,
+    "Same! Same! Same! (1P, Checkpoints)", "samesame", "Japan", 1,
     "cabinet",
     [("o17_09.8j", "3f69e437"), ("o17_10.8l", "4e723e0a")],
     [("o17_11.7j", "be07d101"), ("o17_12.7l", "ef698811")],
@@ -1913,26 +1913,26 @@ def demonsworld_mra(name, setname, year, region, variant,
 
 
 MRA_DEMONSWORLD = demonsworld_mra(
-    "Demon's World (Set 1)", "demonwld", 1990, "World", "set12",
+    "Demon's World (Set 1, Western route)", "demonwld", 1990, "World", "set12",
     [("o16-10.v2", "ca8194f3"), ("o16-09.v2", "7baea7ba")],
     ("rom11.v2", "dbe08c85"))
 MRA_DEMONSWORLD1 = demonsworld_mra(
-    "Demon's World (Set 2)", "demonwld1", 1990, "World", "set12",
+    "Demon's World (Set 2, Western route)", "demonwld1", 1990, "World", "set12",
     [("demonwld1/o16n-10.bin", "fc38aeaa"),
      ("demonwld1/o16n-09.bin", "74f66643")],
     ("rom11.v2", "dbe08c85"))
 MRA_DEMONSWORLD2 = demonsworld_mra(
-    "Demon's World (Set 3)", "demonwld2", 1989, "World", "set345",
+    "Demon's World (Set 3, Eastern route)", "demonwld2", 1989, "World", "set345",
     [("demonwld2/o16-10.rom", "036ee46c"),
      ("demonwld2/o16-09.rom", "bed746e3")],
     ("demonwld2/rom11", "397eca1b"))
 MRA_DEMONSWORLD3 = demonsworld_mra(
-    "Demon's World (Set 4)", "demonwld3", 1989, "World", "set345",
+    "Demon's World (Set 4, Eastern route)", "demonwld3", 1989, "World", "set345",
     [("demonwld3/o16-10-2.bin", "84ee5218"),
      ("demonwld3/o16-09-2.bin", "cf474cb2")],
     ("demonwld2/rom11", "397eca1b"))
 MRA_DEMONSWORLD4 = demonsworld_mra(
-    "Demon's World (Set 5)", "demonwld4", 1989, "World", "set345",
+    "Demon's World (Set 5, Eastern route)", "demonwld4", 1989, "World", "set345",
     [("demonwld4/o16-10.bin", "6f7468e0"),
      ("demonwld4/o16-09.bin", "a572f5f7")],
     ("demonwld2/rom11", "397eca1b"))
@@ -2005,12 +2005,12 @@ def vimana_mra(name, setname, region, defaults, main_parts):
 """
 
 MRA_VIMANA = vimana_mra(
-    "Vimana (World, set 1)", "vimana", "World",
+    "Vimana (World)", "vimana", "World",
     "00,00,02,00,00,00,00,00",
     [("tp-019_07a.12h", "5a4bf73e", "01"),
      ("tp-019-08a.12k", "03ba27e8", "10")])
 MRA_VIMANAJ = vimana_mra(
-    "Vimana (Japan)", "vimanaj", "Japan",
+    "Vimana (JP)", "vimanaj", "Japan",
     "00,00,00,00,00,00,00,00",
     [("vimanaj/tp-019_07.12h", "1efaea84", "01"),
      ("vimanaj/tp-019_08.12k", "e45b7def", "10")])
@@ -2305,15 +2305,18 @@ def main():
         "metadata": {
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
-                           "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, Demon's World, "
-                           "Vimana and Rally Bike / "
-                           "Dash Yarou, with Out Zone "
-                           "(Harder), Hellfire (1P), Zero Wing "
-                           "(1P), Same! Same! Same!, Korea, "
-                           "Demon's "
-                           "World set and Vimana (Japan) "
-                           "alternatives) for the "
+                           "Tatsujin, Out Zone, Hellfire (2P, "
+                           "Instant respawn), Fire Shark (2P, "
+                           "Instant respawn), Zero Wing (2P, "
+                           "Instant respawn), Demon's World "
+                           "(Set 1, Western route), Vimana "
+                           "(World) and Rally Bike / Dash "
+                           "Yarou, with Out Zone (Harder), "
+                           "Hellfire (1P, Checkpoints), Zero "
+                           "Wing (1P, Checkpoints), Same! "
+                           "Same! Same!, Korea, Demon's World "
+                           "set and Vimana (JP) alternatives) "
+                           "for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
@@ -2386,19 +2389,19 @@ def main():
          truxton_preset, INPUT, ""),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
          outzone_preset, INPUT, ""),
-        ("Hellfire", "hellfire.rom", "0x8030", MRA_HELLFIRE,
+        ("Hellfire (2P, Instant respawn)", "hellfire.rom", "0x8030", MRA_HELLFIRE,
          hellfire_preset, INPUT_HELLFIRE, ""),
-        ("Fire Shark", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
+        ("Fire Shark (2P, Instant respawn)", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
          fireshark_preset, INPUT, ""),
-        ("Zero Wing", "zerowing.rom", "0x8000", MRA_ZEROWING,
+        ("Zero Wing (2P, Instant respawn)", "zerowing.rom", "0x8000", MRA_ZEROWING,
          zerowing_preset, INPUT_ZEROWING, ""),
-        # Zero Wing (1P set) alternative (Syl, 2026-12-25):
+        # Zero Wing (1P, Checkpoints) alternative (Syl, 2026-12-25):
         # same MOD 0x8000, mirrored presets under
         # _alternatives/ like the Fire Shark alternatives.
         # MOD bit 3 (0x8008) flags the 1P set's different RAM
         # layout for the Start Stage/Loop substitution
-        # (zerowing_stage), like Same! Same! Same! (1P).
-        ("Zero Wing (1P)", "zerowing1.rom", "0x8008",
+        # (zerowing_stage), like Same! Same! Same! (1P, Checkpoints).
+        ("Zero Wing (1P, Checkpoints)", "zerowing1.rom", "0x8008",
          MRA_ZEROWING1,
          lambda: zerowing_preset("1p"), INPUT_ZEROWING,
          "_alternatives/"),
@@ -2410,12 +2413,12 @@ def main():
         ("Out Zone (Harder)", "outzoneh.rom", "0x8025",
          MRA_OUTZONEH, outzone_preset, INPUT,
          "_alternatives/"),
-        # Hellfire (1P) alternative (Syl, 2026-12-26):
+        # Hellfire (1P, Checkpoints) alternative (Syl, 2026-12-26):
         # alternating players; MOD bit 3 (0x8038) flags the
         # 1P set's different RAM layout for the Start
         # Stage/Loop substitution (hellfire_stage), like
-        # Zero Wing (1P).
-        ("Hellfire (1P)", "hellfire1.rom", "0x8038",
+        # Zero Wing (1P, Checkpoints).
+        ("Hellfire (1P, Checkpoints)", "hellfire1.rom", "0x8038",
          MRA_HELLFIRE1,
          lambda: hellfire_preset("1p"), INPUT_HELLFIRE,
          "_alternatives/"),
@@ -2429,7 +2432,7 @@ def main():
         # MOD bit 3 (0x805d) flags the 1P set for the smart-
         # Turbo red-weapon snoop: its player struct sits at a
         # different RAM address (see truxton_adapter.v).
-        ("Same! Same! Same! (1P)", "samesame.rom", "0x805d",
+        ("Same! Same! Same! (1P, Checkpoints)", "samesame.rom", "0x805d",
          MRA_SAMESAME,
          lambda: fireshark_preset("cabinet"), INPUT,
          "_alternatives/"),
@@ -2446,32 +2449,32 @@ def main():
         # flags their start-handler stores for Start Stage).
         # Set 6 is built in simulation research but not
         # packaged until Syl curates it.
-        ("Demon's World", "demonwld.rom", "0x8080",
+        ("Demon's World (Set 1, Western route)", "demonwld.rom", "0x8080",
          MRA_DEMONSWORLD,
          lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
          "", "0x5FF201"),
-        ("Demon's World (Set 2)", "demonwld1.rom", "0x8080",
+        ("Demon's World (Set 2, Western route)", "demonwld1.rom", "0x8080",
          MRA_DEMONSWORLD1,
          lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        ("Demon's World (Set 3)", "demonwld2.rom", "0x8088",
+        ("Demon's World (Set 3, Eastern route)", "demonwld2.rom", "0x8088",
          MRA_DEMONSWORLD2,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        ("Demon's World (Set 4)", "demonwld3.rom", "0x8088",
+        ("Demon's World (Set 4, Eastern route)", "demonwld3.rom", "0x8088",
          MRA_DEMONSWORLD3,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        ("Demon's World (Set 5)", "demonwld4.rom", "0x8088",
+        ("Demon's World (Set 5, Eastern route)", "demonwld4.rom", "0x8088",
          MRA_DEMONSWORLD4,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        # Vimana (pcb 6, MOD 0x8065, vertical): World set 1
-        # primary, Japan alternative; World set 2 is a
+        # Vimana (pcb 6, MOD 0x8065, vertical): Vimana (World)
+        # primary, Vimana (JP) alternative; World set 2 is a
         # near-identical revision and stays out (curated).
-        ("Vimana", "vimana.rom", "0x8065", MRA_VIMANA,
+        ("Vimana (World)", "vimana.rom", "0x8065", MRA_VIMANA,
          vimana_preset, INPUT_VIMANA, "", "0x5FF201"),
-        ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
+        ("Vimana (JP)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
          lambda: vimana_preset(0), INPUT_VIMANA, "_alternatives/",
          "0x5FF201"),
         # Rally Bike (pcb 7, MOD 0x8075, vertical): omitted
@@ -2558,7 +2561,7 @@ def main():
         if name.endswith(".mra"):
             ET.fromstring(blob)  # validate
     hellfire_mra = ET.fromstring(
-        files[f"Assets/{PLATFORM}/{CORE}/Hellfire.mra"])
+        files[f"Assets/{PLATFORM}/{CORE}/Hellfire (2P, Instant respawn).mra"])
     hellfire_region = hellfire_mra.find(
         "./switches/dip[@name='Region']")
     if hellfire_region is None or \
@@ -2567,18 +2570,18 @@ def main():
         sys.exit("Hellfire MRA Region must use TJUMP bits 16,17")
     hellfire1_mra = ET.fromstring(
         files[f"Assets/{PLATFORM}/{CORE}/_alternatives/"
-              "Hellfire (1P).mra"])
+              "Hellfire (1P, Checkpoints).mra"])
     hellfire1_region = hellfire1_mra.find(
         "./switches/dip[@name='Region']")
     if hellfire1_region is None or \
             hellfire1_region.get("bits") != "16,17" or \
             hellfire1_region.get("ids") != "Japan,USA,Europe,Europe":
-        sys.exit("Hellfire (1P) MRA Region must use TJUMP "
+        sys.exit("Hellfire (1P, Checkpoints) MRA Region must use TJUMP "
                  "bits 16,17")
     # Alternatives added 2026-12-26: instance, MRA and both
     # mirrored presets must all be present (Syl's approval:
     # Out Zone Harder + Hellfire 1P, curated set only).
-    for alt_name in ("Out Zone (Harder)", "Hellfire (1P)"):
+    for alt_name in ("Out Zone (Harder)", "Hellfire (1P, Checkpoints)"):
         for path in (
                 f"Assets/{PLATFORM}/{CORE}/_alternatives/"
                 f"{alt_name}.json",
