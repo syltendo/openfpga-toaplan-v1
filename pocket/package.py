@@ -272,6 +272,34 @@ def validate_interact_preset(preset, expected_order, composed,
                            "No Death/Stop Mode", "Invulnerability"):
             sys.exit(f"Invincibility label must be uniform: "
                      f"{var['name']}")
+    # Region order Japan, USA, Europe, other variants after
+    # (Syl, 2026-12-27). Compound Demon's World labels rank
+    # Japan/* first, US/* next, World/* last; plain USA
+    # variants such as USA (Romstar) rank after Europe.
+    for var in variables:
+        if var["name"] == "Region":
+            names = [o["name"] for o in var["options"]]
+            first_usa_variant = next(
+                (n for n in names if n.startswith("USA (")), None)
+            def region_rank(name):
+                if name == "Japan" or name.startswith("Japan/"):
+                    return 0
+                if name == "USA" or name.startswith("US/"):
+                    return 1
+                # Rally Bike's USA (Taito America) is its USA
+                # entry (no plain USA); USA (Romstar) beside a
+                # plain USA is a later variant.
+                if name == first_usa_variant and "USA" not in names:
+                    return 1
+                if name == "Europe":
+                    return 2
+                return 3
+            ranks = [region_rank(o["name"])
+                     for o in var["options"]]
+            if ranks != sorted(ranks):
+                sys.exit(f"Region options must run Japan, USA, "
+                         f"Europe, variants after: "
+                         f"{[o['name'] for o in var['options']]}")
     for var in variables:
         if var["type"] == "check" and "value_off" not in var:
             sys.exit(f"check {var['name']} missing value_off key")
@@ -656,9 +684,11 @@ def truxton_preset():
         # showing Europe four times and USA twice (Syl, 2026-12-24).
         # The MRA below keeps all eight jumper combinations, as the
         # MRA format cannot express a sparse option list.
+        # Region order Japan, USA, Europe, variants after
+        # (Syl, 2026-12-27); values/default unchanged.
         dip("Region", 11, 0xFF0000,
-            [("Japan", 0x00000), ("USA (Romstar)", 0x10000),
-             ("Europe", 0x20000), ("USA", 0x40000)], 0),
+            [("Japan", 0x00000), ("USA", 0x40000),
+             ("Europe", 0x20000), ("USA (Romstar)", 0x10000)], 0),
         # Cabinet mask also covers DSWA bit 1 (Flip Screen):
         # Flip moved into the Orientation list below (status
         # bit 23, forced in hardware by the top level since
@@ -1075,9 +1105,11 @@ def demonsworld_preset(variant="set12"):
                   ("1 Coin/2 Credits", 0x40),
                   ("2 Coins/1 Credit", 0x80),
                   ("2 Coins/3 Credits", 0xC0)]
+        # Japan first (Syl, 2026-12-27); default stays
+        # Toaplan, now index 1.
         territory = dip("Region", 11, 0xFF0000,
-                        [("Toaplan", 0x010000),
-                         ("Japan/Taito Corp", 0x000000)], 0)
+                        [("Japan/Taito Corp", 0x000000),
+                         ("Toaplan", 0x010000)], 1)
         composed = 0x010000
     else:
         coin_a = [("1 Coin/1 Credit", 0x00),
@@ -1088,11 +1120,13 @@ def demonsworld_preset(variant="set12"):
                   ("1 Coin/3 Credits", 0x40),
                   ("1 Coin/4 Credits", 0x80),
                   ("1 Coin/6 Credits", 0xC0)]
+        # Japan, then US variants, then World (Syl,
+        # 2026-12-27); default stays World, now index 3.
         territory = dip("Region", 11, 0xFF0000,
-                        [("World/Taito Japan", 0x020000),
+                        [("Japan/Taito Corp", 0x000000),
                          ("US/Toaplan", 0x030000),
                          ("US/Taito America", 0x010000),
-                         ("Japan/Taito Corp", 0x000000)], 0)
+                         ("World/Taito Japan", 0x020000)], 3)
         composed = 0x020000
     variables = [
         coinage(coin_a, coin_b),
@@ -1162,9 +1196,11 @@ def fireshark_preset(variant="main"):
         ]
     if variant == "main":
         region_vars = [
+            # USA, Europe, variant after (Syl, 2026-12-27);
+            # default stays Europe, now index 1.
             dip("Region", 11, 0xFE0000,
-                [("Europe", 0x20000), ("USA", 0x40000),
-                 ("USA (Romstar)", 0x00000)], 0),
+                [("USA", 0x40000), ("Europe", 0x20000),
+                 ("USA (Romstar)", 0x00000)], 1),
             # Region Notice is inverted (bit 16 = 0 shows it).
             # The APF key is value_off, not valueoff: with the
             # wrong key PocketOS used 0 for both states and the
