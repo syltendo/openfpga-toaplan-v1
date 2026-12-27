@@ -240,8 +240,7 @@ def validate_interact_preset(preset, expected_order, composed,
     if merged_orientation:
         # Truxton (Syl, 2026-12-26): Flip Screen + Rotate
         # screen merged into one Orientation list on the
-        # status word (bit 2 rotate, bit 23 flip, fed back
-        # into DSWA bit 1 by the top level) to free a menu
+        # status word (bit 2 rotate, bit 23 flip) to free a menu
         # slot for Weapon at the APF maximum. The four
         # choices must reproduce the four old Flip/Rotate
         # combinations, Upright (Rotate ON, Flip OFF) by
@@ -448,8 +447,10 @@ def truxton_preset():
     # Values and defaults follow MAME's truxton definitions, with the
     # upstream MRA defaults (DSWA=01, DSWB=00, TJUMP=00 = Japan).
     # Orientation is one merged list (Syl, 2026-12-26): status
-    # bit 2 rotate + status bit 23 flip, the flip fed back
-    # into the game's DSWA bit 1 by the top level. Upright
+    # bit 2 rotate + status bit 23 flip. The flip is forced
+    # in hardware by the top level (toaplan_orientation,
+    # 2026-12-27 TATE-direction fix), not fed into DSWA
+    # bit 1, which is held at 0 towards the game. Upright
     # (rotate on, flip off) is the default.
     # Menu order approved by Syl 2026-12-24 (ids unchanged so
     # saved settings survive): gameplay, Region right after Demo
@@ -551,9 +552,10 @@ def truxton_preset():
              ("Europe", 0x20000), ("USA", 0x40000)], 0),
         # Cabinet mask also covers DSWA bit 1 (Flip Screen):
         # Flip moved into the Orientation list below (status
-        # bit 23, fed back into the DIP by the top level), so
-        # the DIP bit itself is forced to 0 here and cannot
-        # leak 1 from PocketOS all-ones composition.
+        # bit 23, forced in hardware by the top level since
+        # the 2026-12-27 TATE-direction fix), so the DIP bit
+        # itself is forced to 0 here and cannot leak 1 from
+        # PocketOS all-ones composition.
         dip("Cabinet", 8, 0x3, [("Cocktail", 0), ("Upright", 1)], 1),
         # Orientation (Syl, 2026-12-26): Flip Screen and
         # Rotate screen merged into one list to free the

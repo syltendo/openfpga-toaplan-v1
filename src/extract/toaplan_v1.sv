@@ -114,6 +114,15 @@ module toaplan_v1
     // bomb from stock instead of killing the player. See
     // truxton_autobomb.v.
     input  wire        truxton_autobomb,
+    // Forced 180-degree rendering flip (Syl hardware,
+    // 2026-12-27): XORed into the program's tile_flip /
+    // sprite_flip registers so the TATE flipped direction
+    // (and Flip Screen on the other vertical games) does
+    // not depend on the program honouring its Flip DIP.
+    // The top level gates it to Out Zone, Truxton, Fire
+    // Shark and Vimana and holds their DIP bit at 0; it is
+    // 0 on every other pcb. See toaplan_orientation.v.
+    input  wire        flip_force,
     // Smart Turbo Shot (Syl, 2026-12-25): fs_1p flags the
     // Same! Same! Same! 1P set (MOD bit 3, player struct at a
     // different RAM address); turbo_suspend_p1/p2 report a
@@ -457,6 +466,12 @@ reg ce_pix;
 
 reg tile_flip;
 reg sprite_flip;
+// Effective flip: the program's registers XOR the forced
+// orientation flip (flip_force, see the port comment). A
+// cocktail turn flip written by the program composes with
+// the chosen base orientation instead of replacing it.
+wire tile_flip_eff   = tile_flip   ^ flip_force;
+wire sprite_flip_eff = sprite_flip ^ flip_force;
 
 //assign vc = vcx - vs_offset;
 
@@ -1403,19 +1418,19 @@ wire [9:0] tile_y_flipped   = is_rally
     : (239 + scroll_y_latch[layer[1:0]] + y_ofs_dx_flipped + scroll_y_offset);
 
 // reverse tiles when flipped
-wire [9:0] curr_x = tile_flip ? tile_x_flipped - x :  tile_x_unflipped + x;
-wire [9:0] curr_y = tile_flip ? tile_y_flipped - y :  tile_y_unflipped + y;
+wire [9:0] curr_x = tile_flip_eff ? tile_x_flipped - x :  tile_x_unflipped + x;
+wire [9:0] curr_y = tile_flip_eff ? tile_y_flipped - y :  tile_y_unflipped + y;
 
 reg  [9:0] y;
 // Rally Bike: no global sprite flip (per-sprite flip bits instead),
-// y is taken as-is and x folds tile_flip + per-sprite flip_x
+// y is taken as-is and x folds tile_flip_eff + per-sprite flip_x
 wire [9:0] y_flipped = is_rally ? y
-    : ( sprite_flip ? (240 - y ) + scroll_y_offset : y + scroll_y_offset);
+    : ( sprite_flip_eff ? (240 - y ) + scroll_y_offset : y + scroll_y_offset);
 wire [9:0] sprite_buf_x = is_rally
-    ? ( {9'b0, tile_flip} + ( rb_sprite_flip_x
+    ? ( {9'b0, tile_flip_eff} + ( rb_sprite_flip_x
           ? (rb_sprite_pos_x + ~sprite_x)
           : (rb_sprite_pos_x + sprite_x) ) )
-    : ( sprite_flip ? 320 - (sprite_x + sprite_pos_x )
+    : ( sprite_flip_eff ? 320 - (sprite_x + sprite_pos_x )
                     : sprite_x + sprite_pos_x );
 
 reg [3:0] draw_state;
@@ -1761,7 +1776,7 @@ always @ (posedge clk_sys) begin
                         tile_draw_state <= 3;
                         // do we need to read another tile?
                         // last pixel of this tile changes based on flip direction
-                        if ( curr_x[2:0] == ( tile_flip ? 0 : 7)  ) begin
+                        if ( curr_x[2:0] == ( tile_flip_eff ? 0 : 7)  ) begin
                             draw_state <= 3;
                             tile_draw_state <= 0;
                         end
@@ -1809,7 +1824,7 @@ always @ (posedge clk_sys) begin
                 if ( x < 320 ) begin// 319
                     // do we need to read another tile?
                     // last pixel of this tile changes based on flip direction
-                    if ( curr_x[2:0] == ( tile_flip ? 0 : 7)  ) begin
+                    if ( curr_x[2:0] == ( tile_flip_eff ? 0 : 7)  ) begin
                         draw_state <= 3;
                         tile_draw_state <= 0;
                     end

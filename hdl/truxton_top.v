@@ -237,14 +237,31 @@ always @(posedge clk_sys) prog_we_d <= core_sdram_we & core_sdram_req;
 // Weapon at the APF 16-setting maximum. One APF variable has
 // one address, and Flip was a DIP bit while Rotate is status
 // bit 2, so the merged list lives on the status word: bit 2
-// rotate, bit 23 flip. On Truxton the flip half is fed back
-// into both places the DIP bit used to reach -- the scaler
-// rotation sense here and DSWA bit 1 towards the game
-// (sw0_core below) -- so the four list choices reproduce the
-// four old Flip/Rotate combinations exactly. Other games
-// keep their separate Flip Screen DIP and Rotate screen
-// entries; status bit 23 leaks 1 there and is gated off.
-wire flip_eff = (pcb == 4'd4) ? status[23] : dipsw[1];
+// rotate, bit 23 flip. Other games keep their separate Flip
+// Screen DIP and Rotate screen entries; status bit 23 leaks
+// 1 there and is gated off.
+//
+// TATE direction fix (Syl hardware, 2026-12-27): TATE and
+// TATE flipped rendered in the same direction, because with
+// Rotate OFF the scaler does no rotation and the flipped
+// direction relied on the program honouring the Flip DIP
+// fed back into DSWA bit 1 -- which it does not re-read
+// live, and the status-bit list never reboots it. The flip
+// is now forced in hardware (toaplan_orientation +
+// flip_force into toaplan_v1) for Truxton and the other
+// vertical global-flip games (Out Zone, Fire Shark,
+// Vimana); the DIP bit towards those games is held at 0 so
+// nothing flips twice. Upright / Upright flipped keep the
+// same scaler sense routing as before.
+wire flip_eff, flip_force, sw_flip;
+toaplan_orientation u_orientation(
+    .pcb         ( pcb        ),
+    .status_flip ( status[23] ),
+    .dip_flip    ( dipsw[1]   ),
+    .flip_eff    ( flip_eff   ),
+    .flip_force  ( flip_force ),
+    .sw_flip     ( sw_flip    )
+);
 
 jtframe_pocket_base #(
     .SIGNED_SND ( 1'b1 ),
@@ -594,9 +611,11 @@ wire truxton_in_game, zerowing_in_game, hellfire_in_game,
      demonsworld_in_game;
 wire [15:0] joy0_final = joy0_core;
 
-// DSWA towards the game, with Truxton's Flip Screen bit
-// driven by the merged Orientation list (see flip_eff).
-wire [7:0] sw0_core = {sw0[7:2], flip_eff, sw0[0]};
+// DSWA towards the game. On the forced-flip vertical games
+// the Flip Screen bit is held at 0 (the flip is forced in
+// hardware, see u_orientation); everywhere else it is the
+// preset's DIP bit unchanged.
+wire [7:0] sw0_core = {sw0[7:2], sw_flip, sw0[0]};
 
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
@@ -643,6 +662,7 @@ toaplan_v1 u_core(
     // Only pcb 4 uses it, and the other games' presets do
     // not cover bit 25, so the leaked 1 there is inert.
     .truxton_autobomb   ( status[25] ),
+    .flip_force         ( flip_force ),
     .fs_1p          ( samesame_1p    ),
     .turbo_suspend_p1 ( turbo_suspend_p1 ),
     .turbo_suspend_p2 ( turbo_suspend_p2 ),
