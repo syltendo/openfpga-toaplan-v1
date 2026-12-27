@@ -184,7 +184,11 @@ toaplan_v1 u_core
     .truxton_weapon(2'd0),
     .truxton_autobomb(1'b0),
     .truxton_small(1'b0),
+`ifdef FLIP_FORCE_DEF
+    .flip_force(1'b1),
+`else
     .flip_force(1'b0),
+`endif
 `ifdef FS_1P
     .fs_1p(1'b1),
 `else

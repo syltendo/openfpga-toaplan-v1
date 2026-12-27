@@ -241,21 +241,16 @@ always @(posedge clk_sys) prog_we_d <= core_sdram_we & core_sdram_req;
 // Screen DIP and Rotate screen entries; status bit 23 leaks
 // 1 there and is gated off.
 //
-// TATE direction fix (Syl hardware, 2026-12-27): TATE and
-// TATE flipped rendered in the same direction, because with
-// Rotate OFF the scaler does no rotation and the flipped
-// direction relied on the program honouring the Flip DIP
-// fed back into DSWA bit 1 -- which it does not re-read
-// live, and the status-bit list never reboots it. The flip
-// is now forced in hardware (toaplan_orientation +
-// flip_force into toaplan_v1) for Truxton and the other
-// vertical global-flip games (Out Zone, Fire Shark,
-// Vimana); the DIP bit towards those games is held at 0 so
-// nothing flips twice. 180 degrees (Rotate ON + flip) is
-// the opposite scaler sense alone: forcing the rendering
-// flip there too cancelled back to upright with top-of-
-// screen glitches (Syl hardware, 2026-12-27), so flip_force
-// is gated to Rotate OFF (90 CCW) in toaplan_orientation.
+// 90 CCW direction (Syl hardware, 2026-12-27): with Rotate
+// OFF the scaler does no rotation, so flip_force makes
+// toaplan_v1 mirror its line buffers exactly (source line
+// 239-y, read 319-hc) on all five vertical games. The
+// first implementation forced the program's tile/sprite
+// flip registers instead, which shifted the image and
+// glitched the game-top edge (Fire Shark, Rally Bike).
+// flip_force is gated to Rotate OFF in
+// toaplan_orientation: 0/180 are scaler-only, 90 CW is the
+// native raster. See toaplan_orientation.v.
 wire flip_eff, flip_force, sw_flip;
 toaplan_orientation u_orientation(
     .pcb         ( pcb        ),

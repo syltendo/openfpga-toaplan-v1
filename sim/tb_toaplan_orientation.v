@@ -35,7 +35,7 @@ module tb_toaplan_orientation;
                             .flip_force(flip_force),
                             .sw_flip(sw_flip));
 
-    task expect(input [255:0] what, input exp_eff,
+    task expect_eq(input [255:0] what, input exp_eff,
                 input exp_force, input exp_sw);
         begin
             #1;
@@ -59,18 +59,18 @@ module tb_toaplan_orientation;
         // scaler sense (force 0, no cancelling pair).
         pcb = 4; dip_flip = 0;
         status_rotate = 1; status_flip = 0;
-        expect("truxton 0 deg",               0, 0, 0);
+        expect_eq("truxton 0 deg",               0, 0, 0);
         status_flip = 1;
-        expect("truxton 180 deg scaler only", 1, 0, 0);
+        expect_eq("truxton 180 deg scaler only", 1, 0, 0);
         status_rotate = 0; status_flip = 0;
-        expect("truxton 90 CW",               0, 0, 0);
+        expect_eq("truxton 90 CW",               0, 0, 0);
         status_flip = 1;
-        expect("truxton 90 CCW forced",       1, 1, 0);
+        expect_eq("truxton 90 CCW forced",       1, 1, 0);
         // A leaked/preset DIP flip must not double-flip Truxton.
         dip_flip = 1;
-        expect("truxton dip flip ignored",    1, 1, 0);
+        expect_eq("truxton dip flip ignored",    1, 1, 0);
         status_flip = 0;
-        expect("truxton dip flip ignored 0",  0, 0, 0);
+        expect_eq("truxton dip flip ignored 0",  0, 0, 0);
         dip_flip = 0;
 
         // Other vertical games incl Rally: same four choices,
@@ -79,13 +79,13 @@ module tb_toaplan_orientation;
             pcb = (i == 0) ? 2 : (i == 1) ? 5 : (i == 2) ? 6 : 7;
             dip_flip = 1;
             status_rotate = 1; status_flip = 0;
-            expect("vertical 0 deg, dip ignored", 0, 0, 0);
+            expect_eq("vertical 0 deg, dip ignored", 0, 0, 0);
             status_flip = 1;
-            expect("vertical 180 scaler only",    1, 0, 0);
+            expect_eq("vertical 180 scaler only",    1, 0, 0);
             status_rotate = 0; status_flip = 0;
-            expect("vertical 90 CW",              0, 0, 0);
+            expect_eq("vertical 90 CW",              0, 0, 0);
             status_flip = 1;
-            expect("vertical 90 CCW forced",      1, 1, 0);
+            expect_eq("vertical 90 CCW forced",      1, 1, 0);
         end
         dip_flip = 0; status_rotate = 0;
 
@@ -93,9 +93,9 @@ module tb_toaplan_orientation;
         for (i = 0; i < 3; i = i + 1) begin
             pcb = (i == 0) ? 0 : (i == 1) ? 3 : 8;
             status_flip = 1; dip_flip = 0;
-            expect("dip-feed flip off, leak ignored", 0, 0, 0);
+            expect_eq("dip-feed flip off, leak ignored", 0, 0, 0);
             dip_flip = 1;
-            expect("dip-feed flip on to game",        1, 0, 1);
+            expect_eq("dip-feed flip on to game",        1, 0, 1);
         end
 
         if (errors == 0) $display("PASS tb_toaplan_orientation");

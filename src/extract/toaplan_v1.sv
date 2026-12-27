@@ -118,14 +118,13 @@ module toaplan_v1
     // (each preset covers it; inert elsewhere). A fatal hit
     // fires a real bomb from stock instead of killing.
     input  wire        truxton_autobomb,
-    // Forced 180-degree rendering flip (Syl hardware,
-    // 2026-12-27): XORed into the program's tile_flip /
-    // sprite_flip registers so the TATE flipped direction
-    // (and Flip Screen on the other vertical games) does
-    // not depend on the program honouring its Flip DIP.
-    // The top level gates it to Out Zone, Truxton, Fire
-    // Shark and Vimana and holds their DIP bit at 0; it is
-    // 0 on every other pcb. See toaplan_orientation.v.
+    // Forced exact 180-degree image mirror for the 90 CCW
+    // Orientation choice (Syl hardware, 2026-12-27): the
+    // line buffers are rendered from source line 239-y and
+    // read back at 319-hc, program flip/scroll/positions
+    // untouched. The top level gates it to the five
+    // vertical games at 90 CCW only; 0 on every other pcb
+    // and choice. See toaplan_orientation.v.
     input  wire        flip_force,
     // Smart Turbo Shot (Syl, 2026-12-25): fs_1p flags the
     // Same! Same! Same! 1P set (MOD bit 3, player struct at a
@@ -470,12 +469,19 @@ reg ce_pix;
 
 reg tile_flip;
 reg sprite_flip;
-// Effective flip: the program's registers XOR the forced
-// orientation flip (flip_force, see the port comment). A
-// cocktail turn flip written by the program composes with
-// the chosen base orientation instead of replacing it.
-wire tile_flip_eff   = tile_flip   ^ flip_force;
-wire sprite_flip_eff = sprite_flip ^ flip_force;
+// The program's flip registers are NOT XORed with the
+// forced orientation flip. Forcing them (the first 90 CCW
+// implementation) reused the cocktail-flip tile/sprite
+// formulas without the scroll/position compensation the
+// program itself applies in flip mode, which shifted the
+// image and glitched the game-top edge on Fire Shark and
+// Rally Bike (Syl hardware, 2026-12-27). flip_force instead
+// mirrors the finished line buffers exactly (see render_y
+// and fb_addr_r below), so a cocktail turn flip written by
+// the program still composes: the mirrored image is the
+// exact 180-degree rotation of whatever the program draws.
+wire tile_flip_eff   = tile_flip;
+wire sprite_flip_eff = sprite_flip;
 
 //assign vc = vcx - vs_offset;
 
@@ -1421,26 +1427,34 @@ wire [9:0] tile_y_flipped   = is_rally
     ? (scroll_y_latch[layer[1:0]] + y_ofs_dx_flipped + scroll_y_offset - 10'd40)
     : (239 + scroll_y_latch[layer[1:0]] + y_ofs_dx_flipped + scroll_y_offset);
 
-// reverse tiles when flipped
-wire [9:0] curr_x = tile_flip_eff ? tile_x_flipped - x :  tile_x_unflipped + x;
-wire [9:0] curr_y = tile_flip_eff ? tile_y_flipped - y :  tile_y_unflipped + y;
-
 reg  [9:0] y;
-// Rally Bike: no global sprite flip (per-sprite flip bits instead).
-// Orientation flip_force mirrors sprite geometry in hardware
-// (Syl, 2026-12-27, reserve: needs hardware check): scanline
-// mirrored 239-y and buffer x mirrored 319-(pos+pixel), which
-// reverses row/column order without touching per-sprite bits.
+// Forced orientation flip (90 CCW): render the source line
+// mirrored (239-y) into the output line's buffer and read
+// the buffers back mirrored in x (fb_addr_r below). Tiles
+// and sprites are rendered exactly as the program draws
+// them -- same scroll, same positions, same per-sprite
+// flip bits -- so the result is an exact 180-degree
+// rotation with no edge shift on any vertical game.
+wire [9:0] render_y = flip_force ? (10'd239 - y) : y;
+
+// reverse tiles when the program flips them
+wire [9:0] curr_x = tile_flip_eff ? tile_x_flipped - x
+                                  : tile_x_unflipped + x;
+wire [9:0] curr_y = tile_flip_eff ? tile_y_flipped - render_y
+                                  : tile_y_unflipped + render_y;
+
+// Rally Bike: no global sprite flip (per-sprite flip bits
+// instead); the buffer mirror above covers it like the
+// other games, no sprite geometry mirroring needed.
 wire [9:0] rb_pixel_x = rb_sprite_flip_x ? {6'b0, ~sprite_x[3:0]}
                                          : {6'b0, sprite_x[3:0]};
-wire [9:0] y_flipped = is_rally ? (flip_force ? (10'd239 - y) : y)
-    : ( sprite_flip_eff ? (240 - y ) + scroll_y_offset : y + scroll_y_offset);
+wire [9:0] y_flipped = is_rally ? render_y
+    : ( sprite_flip_eff ? (240 - render_y) + scroll_y_offset
+                        : render_y + scroll_y_offset );
 wire [9:0] sprite_buf_x = is_rally
-    ? (flip_force ? (10'd319 - (rb_sprite_pos_x + rb_pixel_x))
-                  : ({9'b0, tile_flip_eff} +
-                     rb_sprite_pos_x + rb_pixel_x))
-    : ( sprite_flip_eff ? 320 - (sprite_x + sprite_pos_x )
-                    : sprite_x + sprite_pos_x );
+    ? ({9'b0, tile_flip_eff} + rb_sprite_pos_x + rb_pixel_x)
+    : ( sprite_flip_eff ? 320 - (sprite_x + sprite_pos_x)
+                        : sprite_x + sprite_pos_x );
 
 reg [3:0] draw_state;
 reg [3:0] sprite_state;
@@ -1469,7 +1483,12 @@ assign sprite_pix = is_rally
 
 // two lines of buffer alternate
 reg  [9:0] tile_fb_addr_w;
-wire [9:0] fb_addr_r = {vc[0], 9'b0 } + hc;
+// Line-buffer read: mirrored in x under the forced
+// orientation flip (90 CCW), exact 319-hc over the visible
+// 320 pixels; blanking reads pass through untouched.
+wire [9:0] fb_addr_r = {vc[0], 9'b0 } +
+    ((flip_force && hc < 9'd320) ? (10'd319 - {1'b0, hc})
+                                 : {1'b0, hc});
 
 reg [9:0] sprite_fb_addr_w;
 
