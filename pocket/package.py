@@ -70,10 +70,26 @@ def coinage(coin_a, coin_b):
                      .replace(" Coin/", "/")
                      .replace(" Credits", "")
                      .replace(" Credit", ""))
+    # Syl-approved explicit labels (2026-12-27) for the
+    # coins-per-credit A / credits-per-coin B table used by
+    # Fire Shark (+Same 2P/Korea), Hellfire (+1P), Vimana
+    # (+JP), Rally Bike and Demon's World Sets 3-5. Text
+    # only: values, id and default are unchanged.
+    explicit = [label for label, _ in coin_a] == [
+        "1 Coin/1 Credit", "2 Coins/1 Credit",
+        "3 Coins/1 Credit", "4 Coins/1 Credit"] and \
+        [label for label, _ in coin_b] == [
+        "1 Coin/2 Credits", "1 Coin/3 Credits",
+        "1 Coin/4 Credits", "1 Coin/6 Credits"]
+    explicit_labels = ["A 1 coin, B 2 credits",
+                       "A 2 coins, B 3 credits",
+                       "A 3 coins, B 4 credits",
+                       "A 4 coins, B 6 credits"]
     options = []
-    for (label_a, value_a), (label_b, value_b) in zip(coin_a,
-                                                      coin_b):
-        label = label_a if label_a == label_b else \
+    for i, ((label_a, value_a), (label_b, value_b)) in \
+            enumerate(zip(coin_a, coin_b)):
+        label = explicit_labels[i] if explicit else \
+            label_a if label_a == label_b else \
             f"A {short(label_a)}, B {short(label_b)}"
         options.append((label, value_a | value_b))
     return dip("Coinage", 1, 0xF0, options, 0)
