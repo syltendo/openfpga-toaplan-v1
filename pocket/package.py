@@ -102,7 +102,7 @@ def status_list(name, var_id, shift, options, hi_bit=None):
     stage bit 3 on free status bit 24 (Syl, 2026-12-26);
     the HDL gates that bit with pcb == 5 everywhere it is
     read, so the leaked 1 on games whose presets do not
-    cover bit 24 cannot trigger a reset or auto-start there.
+    cover bit 24 cannot trigger a reset there.
     """
     mask = ((1 << 3) - 1) << shift if len(options) > 4 else \
         ((1 << 2) - 1) << shift
@@ -477,9 +477,11 @@ def truxton_preset():
         # bits, non-persistent like Salamander's, right after Turbo
         # Shot. Stage 2-5 start at their stage-music area with the
         # stage music seeded; Loop 2+ also restores the capped
-        # rank. Changing Stage/Loop reboots and auto-starts into
-        # the chosen stage, skipping warning and title
-        # (truxton_autostart). Attract and continue are untouched
+        # rank. Changing Stage/Loop reboots to the original
+        # warning and title; the player coins and starts by
+        # hand and the chosen stage applies at game start
+        # (no injected inputs, Syl 2026-12-27). Attract and
+        # continue are untouched
         # (see toaplan_v1.sv substitution block).
         # Stage names given by Syl 2026-12-25, numbered like
         # Salamander's; "1 Blue, Yellow, and Red" is exactly the
@@ -636,8 +638,9 @@ def outzone_preset():
         # with a separate loop word in the program; rank
         # derives from the seeded checkpoint/stage/loop, so
         # Loop 2/3 start at the played-through difficulty.
-        # Changing Stage/Loop reboots and auto-starts into
-        # the chosen stage (truxton_autostart); attract,
+        # Changing Stage/Loop reboots to the original title;
+        # the player coins and starts by hand and the chosen
+        # stage applies at game start; attract,
         # continue and join are untouched (outzone_stage).
         # No established stage names exist (Shmups Wiki
         # lists Stage 1-7 only), so plain numbers.
@@ -726,8 +729,9 @@ def hellfire_preset(variant="main"):
         # a separate loop word in the program; rank and music
         # derive from the substituted words, so Loop 2/3 start
         # at the played-through difficulty. Changing
-        # Stage/Loop reboots and auto-starts into the chosen
-        # stage (truxton_autostart); attract, continue and
+        # Stage/Loop reboots to the original title; the
+        # player coins and starts by hand and the chosen
+        # stage applies at game start; attract, continue and
         # join are untouched (hellfire_stage). Stage names
         # are the six planets' established names (Toaplan
         # Wiki stage list; the arcade program shows only the
@@ -865,9 +869,10 @@ def zerowing_preset(variant="main"):
         # counter is unbounded in the program (loop is
         # counter/8, rank derives from it), so Loop 2/3 start
         # at the played-through difficulty. Changing
-        # Stage/Loop reboots and auto-starts into the chosen
-        # stage, skipping warning and title
-        # (truxton_autostart); attract and continue are
+        # Stage/Loop reboots to the original warning and
+        # title; the player coins and starts by hand and the
+        # chosen stage applies at game start; attract and
+        # continue are
         # untouched (zerowing_stage). Stage names are the
         # eight areas' established names (StrategyWiki /
         # Toaplan Wiki stage lists; the arcade program shows

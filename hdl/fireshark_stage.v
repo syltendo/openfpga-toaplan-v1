@@ -17,7 +17,7 @@
 // low field (status 16:14, stage-1 low bits) and puts stage bit 3
 // on free status bit 24 (stages 9-10); loop stays on 18:17.
 // truxton_top gates bit 24 with pcb == 5 before it reaches the
-// reset/autostart watch field, so the leaked 1 on games whose
+// reset watch field, so the leaked 1 on games whose
 // presets do not cover bit 24 cannot trigger anything.
 //
 // Mechanism, from disassembly of Syl's own ROM copies (main

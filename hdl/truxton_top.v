@@ -447,7 +447,7 @@ truxton_adapter u_adapter(
 // it is gated with pcb == 5 (Demon's World pcb 8 likewise,
 // ten stages, Syl 2026-12-26) so the leaked 1 on games whose
 // presets do not cover bit 24 (every other game) can never
-// trigger a reset or an auto-start there. Changing Stage
+// trigger a reset there. Changing Stage
 // 1 -> 9 changes only that bit, and it must still reboot.
 wire [5:0] stage_loop_watch = { (pcb == 4'd5 || pcb == 4'd8) & status[24],
                                 status[18:14] };
@@ -572,55 +572,27 @@ truxton_turbo_gate u_turbo_b(
     .joy_out    ( joy1_core  )
 );
 
-// Start Stage / Loop auto-start (Syl, 2026-12-25): changing
-// Stage/Loop reboots the game, and the reboot used to mean the
-// timed boot warning, the title screen, then coin+start by
-// hand. truxton_autostart injects Down (skips the warning, the
-// program polls the input mirrors in its wait loops), then
-// Coin A and repeated Start 1P pulses until a real game is
-// running (truxton_in_game from the core, demo excluded), so a
-// Stage change lands directly in the chosen stage. Only a
-// Stage/Loop change triggers it -- cold boot and DIP-change
-// reboots keep the original warning/title -- and never with
-// the Service Mode (dipsw bit 2) or, on Truxton, DIP Display
-// (bit 14) DIP on, so injection cannot navigate the service
-// menu. Zero Wing (pcb 0, Syl 2026-12-26) shares the field,
-// the reset and this sequence; its bit 14 is Invincibility,
-// not DIP Display, so it does not gate the injection, and
-// zerowing_in_game (demo excluded) ends the sequence.
-// Hellfire (pcb 3, Syl 2026-12-26) likewise; its bit 14 is
-// Invincibility too, and hellfire_in_game ends the sequence.
-// Out Zone (pcb 2, Syl 2026-12-26) likewise, outzone_in_game
-// ends the sequence. Fire Shark (pcb 5, Syl 2026-12-26)
-// likewise, fireshark_in_game ends the sequence; its
-// Service Mode DIP is bit 2 like the others, and the watched
-// field includes its stage bit 3 (status bit 24, gated
-// above) so Stage 9/10 changes auto-start too.
-// Button pause freezes the sequence exactly like the menu
-// (osd_shown | btn_paused below): count held, injection off,
-// so pausing mid-autostart resumes the sequence where it
-// stopped instead of spraying coin/start into a frozen CPU.
+// Start Stage / Loop (Syl, 2026-12-27): changing Stage/Loop
+// reboots the game via truxton_reset above, back to the
+// original boot warning and title screens, and the player
+// inserts a credit and presses Start by hand; the chosen
+// stage/loop then applies when the game starts (the stage
+// substitution modules arm on the program's own new-game
+// handler, demo excluded, so attract, continue, second
+// player join and alternating players are untouched). The
+// injected Down/Coin/Start auto-start sequence that used to
+// land a Stage change straight in the game was removed at
+// Syl's order ("Retire le bypass partout, garde Start
+// Stage"): no input is ever injected on joy0/joy1, cold boot
+// and attract are the original ones, and nothing can start
+// a game on its own. The per-game in_game reports stay
+// wired from the core (Truxton's also feeds Invincibility
+// and Auto Bomb inside toaplan_v1); they no longer gate any
+// injection at this level.
 wire truxton_in_game, zerowing_in_game, hellfire_in_game,
      outzone_in_game, fireshark_in_game, vimana_in_game,
      demonsworld_in_game;
-wire [15:0] autostart_inject;
-truxton_autostart u_autostart(
-    .clk        ( clk_sys         ),
-    .rst        ( game_reset      ),
-    .pcb_en     ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ||
-                  pcb == 4'd2 || pcb == 4'd5 || pcb == 4'd6 ||
-                  pcb == 4'd8 ),
-    .en         ( !dipsw[2] && (pcb != 4'd4 || !dipsw[14]) ),
-    .stage_loop ( stage_loop_watch ),
-    .frame_tick ( frame_tick      ),
-    .osd_shown  ( osd_shown | btn_paused ),
-    .in_game    ( truxton_in_game | zerowing_in_game |
-                  hellfire_in_game | outzone_in_game |
-                  fireshark_in_game | vimana_in_game |
-                  demonsworld_in_game ),
-    .inject     ( autostart_inject )
-);
-wire [15:0] joy0_final = joy0_core | autostart_inject;
+wire [15:0] joy0_final = joy0_core;
 
 // DSWA towards the game, with Truxton's Flip Screen bit
 // driven by the merged Orientation list (see flip_eff).

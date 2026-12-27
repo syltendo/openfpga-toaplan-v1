@@ -39,8 +39,9 @@
 //    substituted with the stage music word so a player-2
 //    start does not overwrite it. Stage 1 / Loop 1 never
 //    substitutes or writes: the original boot, warning
-//    and title are preserved by the top level too, which
-//    only auto-starts on a Stage/Loop change.
+//    and title are preserved by the top level too: a
+//    Stage/Loop change only reboots, and the player coins
+//    and starts by hand (Syl 2026-12-27).
 //  - Arming: a real start is told apart from the attract
 //    demo by the demo flag (bit 7 of the flag byte at
 //    0x240bc9, set by the attract setup move.l #$800000

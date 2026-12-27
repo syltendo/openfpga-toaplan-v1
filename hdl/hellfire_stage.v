@@ -36,8 +36,8 @@
 //    and never rewrite the stage or loop words, so they are
 //    untouched. Stage 1 / Loop 1 never substitutes: the
 //    original boot, warning and title are preserved by the
-//    top level too, which only auto-starts on a Stage/Loop
-//    change.
+//    top level too: a Stage/Loop change only reboots, and
+//    the player coins and starts by hand (Syl 2026-12-27).
 //
 // Hellfire (1P set) alternative (Syl, 2026-12-26): same
 // board, different program and RAM layout (disassembly of

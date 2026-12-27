@@ -56,8 +56,9 @@
 //    seeded through port B right after the arm write,
 //    long before scroll init reads it); the music-store
 //    substitution disarms. Stage 1 arms nothing: original
-//    boot, warning, title and attract preserved, and the
-//    top level only auto-starts on a Stage change.
+//    boot, warning, title and attract preserved, and a
+//    Stage change at the top level only reboots: the player
+//    coins and starts by hand (Syl 2026-12-27).
 //  - Stage tables below are derived from the program's
 //    own script music/checkpoint/area events (the program
 //    has no stage table to read boundaries from); each

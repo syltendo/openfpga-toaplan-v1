@@ -42,7 +42,9 @@ module toaplan_v1
     // 1-3, from free status bits (stage low bits 16:14, loop
     // 18:17, Fire Shark stage bit 3 on bit 24, gated to pcb 5
     // in the top level); the top level reboots on a change
-    // (truxton_reset) and auto-starts. See the substitution
+    // (truxton_reset) to the original warning/title and the
+    // player coins and starts by hand (no injected inputs,
+    // Syl 2026-12-27). See the substitution
     // block at the main RAM below.
     input  wire [3:0]  start_stage,
     input  wire [1:0]  start_loop,
@@ -53,7 +55,7 @@ module toaplan_v1
     // same free status bits as Truxton (stage 0-7 = Stage
     // 1-8, loop 0-2 = Loop 1-3); zw_1p (MOD bit 3) selects
     // the 1P set's RAM layout. zerowing_in_game reports a
-    // real game (demo excluded) for the auto-start. See
+    // real game (demo excluded) to the top level. See
     // zerowing_stage.v.
     input  wire        zw_1p,
     output wire        zerowing_in_game,
@@ -61,26 +63,26 @@ module toaplan_v1
     // same free status bits (stage 0-5 = Stage 1-6, loop
     // 0-2 = Loop 1-3); hf_1p (MOD bit 3) selects the 1P
     // set's RAM layout; hellfire_in_game reports a real game
-    // (demo excluded) for the auto-start. See
+    // (demo excluded) to the top level. See
     // hellfire_stage.v.
     input  wire        hf_1p,
     output wire        hellfire_in_game,
     // Out Zone Start Stage / Start Loop (Syl, 2026-12-26):
     // same free status bits (stage 0-6 = Stage 1-7, loop
     // 0-2 = Loop 1-3); outzone_in_game reports a real game
-    // (demo excluded) for the auto-start. See
+    // (demo excluded) to the top level. See
     // outzone_stage.v.
     output wire        outzone_in_game,
     // Fire Shark Start Stage / Start Loop (Syl, 2026-12-26):
     // ten stages, so stage is four bits (see start_stage
     // above); fs_1p (MOD bit 3) selects the Same! 1P RAM
     // layout; fireshark_in_game reports a real game (demo
-    // excluded) for the auto-start. See fireshark_stage.v.
+    // excluded) to the top level. See fireshark_stage.v.
     output wire        fireshark_in_game,
     // Vimana Start Stage / Start Loop (Syl, 2026-12-26):
     // six stages in the shared field; vimana_in_game
-    // reports a real game (demo excluded) for the
-    // auto-start. See vimana_stage.v.
+    // reports a real game (demo excluded) to the top
+    // level. See vimana_stage.v.
     output wire        vimana_in_game,
     // Demon's World Start Stage (Syl, 2026-12-26): ten
     // stages, stage bit 3 on status bit 24 like Fire
@@ -95,7 +97,7 @@ module toaplan_v1
     // (DSWA bit 2) in a real game only, never at boot and never
     // in the attract demo (which shares the in-game state).
     // truxton_in_game reports that real-game state to the top
-    // level for the Start Stage auto-start. See
+    // level. See
     // truxton_invincible.v.
     input  wire        truxton_invincible,
     output wire        truxton_in_game,

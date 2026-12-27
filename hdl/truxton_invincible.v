@@ -20,8 +20,7 @@
 // the demo flag -- attract init writes 0x0080/0x00a0 there, a
 // real game start (ROM 0x0f9c) writes 0x0002. So the force is
 // state 5 AND demo flag clear. The same in_game_real output
-// tells the top level a real game is running (truxton_autostart
-// stops injecting coin/start then).
+// tells the top level a real game is running.
 //
 // The setting rides free status bit 20, persistent, Off by
 // default, so toggling it in the Pocket menu does not reboot

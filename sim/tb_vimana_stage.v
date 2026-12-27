@@ -169,7 +169,7 @@ module tb_vimana_stage;
         wr(FLAG, 16'h0080);
 
         // Stock Stage 1 / Loop 1: nothing seeded, but the
-        // real game is still reported for auto-start.
+        // real game is still reported to the top level.
         stage = 0; loop_sel = 0;
         title_then_start;
         expect_no_seed("stock");

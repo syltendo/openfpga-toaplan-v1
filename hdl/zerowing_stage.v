@@ -41,8 +41,9 @@
 //    counter with 0 (stage clear increments it, data
 //    nonzero), so they are untouched. Stage 1 / Loop 1
 //    (target 0) never substitutes: the original boot,
-//    warning and title are preserved by the top level too,
-//    which only auto-starts on a Stage/Loop change.
+//    warning and title are preserved by the top level too:
+//    a Stage/Loop change only reboots, and the player coins
+//    and starts by hand (no injected inputs, Syl 2026-12-27).
 //============================================================================
 module zerowing_stage(
     input  wire        clk,

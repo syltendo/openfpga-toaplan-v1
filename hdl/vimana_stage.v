@@ -53,8 +53,9 @@
 //    boundary-0xa000 and derives the parallax/copy longs,
 //    exactly as at a checkpoint respawn. Stage 1 / Loop 1
 //    never writes: the original boot, warning and title
-//    are preserved by the top level too, which only
-//    auto-starts on a Stage/Loop change. The boot RAM
+//    are preserved by the top level too: a Stage/Loop
+//    change only reboots, and the player coins and starts
+//    by hand (Syl 2026-12-27). The boot RAM
 //    test writes flag 0 through its clear sweep, but at
 //    reset attract = 0 and state = 0, so it cannot arm.
 //============================================================================
