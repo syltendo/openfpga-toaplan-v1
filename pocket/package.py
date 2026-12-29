@@ -25,6 +25,7 @@ never shipped in this zip.
 """
 import argparse
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -36,7 +37,7 @@ DATE = "2026-12-27"
 
 
 def dumps(obj):
-    return json.dumps(obj, separators=(",", ":"))
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 
 def dip(name, var_id, mask, options, default):
@@ -59,6 +60,23 @@ def coinage(coin_a, coin_b):
     entries, default included -- including the games whose
     Coin B table is more generous than Coin A (factory
     A 1/1, B 1/2), where the label shows both prices.
+    Menu order (Syl, 2026-12-29): Free Play very first
+    where it exists (no Toaplan V1 game has it), then
+    grouped by coin count -- 1 Coin first, then 2 Coins --
+    credits ascending within each group, slot B as
+    tie-break. The default choice follows its
+    value (factory step, value 0); only its index moves.
+    Saved Settings store the option index, so install
+    needs the index remap in the coinage-order candidate
+    manifest. Only the seven simple-table versions keep
+    this setting: the twelve explicit A/B versions
+    (Fire Shark family except Same! 1P, Hellfire x2,
+    Vimana x2, Rally Bike, Demon's World Sets 3-5) lost
+    it the same day (Syl: the two slots price different
+    coin denominations, so the coupled list is not a
+    price a player can read on Pocket); their coin DIP
+    bits 7:4 are forced to the factory A 1 coin /
+    B 2 credits (value 0) by the Service Mode mask.
     The merged entry reuses Coin A's id 1, so a saved Coin A
     choice migrates and now drives both slots; a different
     saved Coin B price (id 2, retired) is ignored and must
@@ -70,29 +88,23 @@ def coinage(coin_a, coin_b):
                      .replace(" Coin/", "/")
                      .replace(" Credits", "")
                      .replace(" Credit", ""))
-    # Syl-approved explicit labels (2026-12-27) for the
-    # coins-per-credit A / credits-per-coin B table used by
-    # Fire Shark (+Same 2P/Korea), Hellfire (+1P), Vimana
-    # (+JP), Rally Bike and Demon's World Sets 3-5. Text
-    # only: values, id and default are unchanged.
-    explicit = [label for label, _ in coin_a] == [
-        "1 Coin/1 Credit", "2 Coins/1 Credit",
-        "3 Coins/1 Credit", "4 Coins/1 Credit"] and \
-        [label for label, _ in coin_b] == [
-        "1 Coin/2 Credits", "1 Coin/3 Credits",
-        "1 Coin/4 Credits", "1 Coin/6 Credits"]
-    explicit_labels = ["A 1 coin, B 2 credits",
-                       "A 2 coins, B 3 credits",
-                       "A 3 coins, B 4 credits",
-                       "A 4 coins, B 6 credits"]
-    options = []
+    def ratio(label):
+        m = re.fullmatch(r"(\d+) Coins?/(\d+) Credits?", label)
+        if not m:
+            sys.exit(f"unparsable coinage label: {label}")
+        return int(m.group(1)), int(m.group(2)) / int(m.group(1))
+    rows = []
     for i, ((label_a, value_a), (label_b, value_b)) in \
             enumerate(zip(coin_a, coin_b)):
-        label = explicit_labels[i] if explicit else \
-            label_a if label_a == label_b else \
+        label = label_a if label_a == label_b else \
             f"A {short(label_a)}, B {short(label_b)}"
-        options.append((label, value_a | value_b))
-    return dip("Coinage", 1, 0xF0, options, 0)
+        free = 0 if label == "Free Play" else 1
+        rows.append(((free, ratio(label_a), ratio(label_b)),
+                     label, value_a | value_b))
+    rows.sort(key=lambda r: r[0])
+    options = [(label, value) for _, label, value in rows]
+    default = [v for _, v in options].index(0)
+    return dip("Coinage", 1, 0xF0, options, default)
 
 
 def check(name, var_id, bit, value_on, default_on):
@@ -119,7 +131,7 @@ def auto_bomb():
 
 
 def weapons(smart=False):
-    """Weapons (Syl, 2026-12-27): Turbo Shot + Auto Bomb
+    """Weapon Assist (Syl, 2026-12-27): Turbo Shot + Auto Bomb
     merged into one persistent list reusing Turbo's id 13,
     so a saved Turbo choice migrates (its value 1<<13 is
     exactly the Turbo option). Status bit 13 = Turbo,
@@ -132,7 +144,7 @@ def weapons(smart=False):
     opts = [("Off", 0), (turbo, 1 << 13),
             ("Auto Bomb", 1 << 25),
             (both, (1 << 13) | (1 << 25))]
-    return {"name": "Weapons", "id": 13, "type": "list",
+    return {"name": "Weapon Assist", "id": 13, "type": "list",
             "enabled": True, "persist": True,
             "address": "0xfb000000",
             "mask": hex((~((1 << 13) | (1 << 25))) & 0xFFFFFFFF),
@@ -146,8 +158,8 @@ def orientation():
     screen merged everywhere vertical, like Truxton. Status
     bit 2 rotate, bit 23 flip, id 0 kept so saved Rotate
     migrates to Upright/TATE; saved Flip (old id 9) is
-    folded in at install. DIP Flip bit covered by Service/
-    Cabinet masks, forced 0 towards the game."""
+    folded in at install. DIP Flip bit covered by the
+    Service Mode masks, forced 0 towards the game."""
     # Labels in degrees (Syl, 2026-12-27): 0 = old Upright
     # (scaler rotation 270 makes the CCW-native raster
     # upright), 90 CW = old TATE (no scaler rotation, image
@@ -212,15 +224,15 @@ def validate_interact_preset(preset, expected_order, composed,
     the DIP word starting from all ones, so an uncovered used bit
     would leak 1 (the DIP Display boot screen, 2026-12-24). The
     unused upper byte (bits 24-31) is ignored by the core. Also pin
-    the orientation defaults Syl verified on hardware: Rotate
-    screen ON (vertical game rotated upright), Flip Screen OFF by
-    default; Flip ON is also upright because the scaler rotation
-    sense compensates the game's flipped rendering, so a saved
-    Flip ON from earlier testing is not a fault. A horizontal game
-    (rotate_default=None, Hellfire) gets no Rotate screen entry at
-    all: the status bit only gates the scaler rotation when MOD
-    bit 0 marks the game vertical (jtframe_pocket_base video_sel),
-    so the toggle would do nothing there.
+    the orientation defaults Syl verified on hardware: vertical
+    games carry the merged Orientation list, 0 degrees by default.
+    A horizontal game (rotate_default=None: Hellfire, Zero Wing,
+    Demon's World) gets neither Rotate screen nor Flip Screen
+    (Flip removed 2026-12-28, normal forced): the scaler-rotation
+    status bit only acts when MOD bit 0 marks the game vertical
+    (jtframe_pocket_base video_sel), so Rotate would be a dead
+    toggle there, and the DIP Flip bit (DSWA bit 1) is covered by
+    the Service Mode mask, forced 0 in both states.
     """
     variables = preset["interact"]["variables"]
     for var in variables:
@@ -300,16 +312,93 @@ def validate_interact_preset(preset, expected_order, composed,
                 sys.exit(f"Region options must run Japan, USA, "
                          f"Europe, variants after: "
                          f"{[o['name'] for o in var['options']]}")
+    # Bonus Life order (Syl, 2026-12-27, strict numeric
+    # refinement 2026-12-28): first threshold ascending;
+    # at an equal first threshold the finite / Only choice
+    # precedes the repeating one; None very last. Values
+    # and the default choice are the arcade ones; only the
+    # menu order (and the default index where the list
+    # moved) differs from the DIP bit order the MRAs keep.
+    # Saved Settings store the option index, so moved
+    # presets need the install-time index remaps in the
+    # candidate manifests (2026-12-27: 0<->1 on eight
+    # presets; 2026-12-28: Out Zone / Harder 1<->2).
+    for var in variables:
+        if var["name"] == "Bonus Life":
+            names = [o["name"] for o in var["options"]]
+            if names not in (
+                    ["50k 200k 150k+", "70k 270k 200k+",
+                     "100k Only", "None"],          # Truxton
+                    ["200k and 500k", "300k Only",
+                     "Every 300k", "None"],          # Out Zone
+                    ["70k 270k 200k+", "100k 350k 250k+",
+                     "100k Only", "200k Only"],     # Hellfire
+                    ["200k 700k 500k+", "500k 1500k 1000k+",
+                     "500k Only", "None"],          # Zero Wing
+                    ["30K, every 100K", "50K and 100K",
+                     "100K Only", "None"],          # Demon's World
+                    ["50k/150k", "70k/200k", "100k",
+                     "None"],                       # Fire Shark
+                    ["70k/200k", "100k/250k", "100k Only",
+                     "200k Only"]):                 # Vimana
+                sys.exit(f"Bonus Life options must run first "
+                         f"threshold ascending, finite/Only "
+                         f"before repeating at an equal "
+                         f"threshold, None last: {names}")
+            if var["id"] != 4 or not var["persist"] or \
+                    var["address"] != "0xfa000000" or \
+                    int(var["mask"], 16) != (~0xC00) & 0xFFFFFFFF or \
+                    sorted(int(o["value"], 16)
+                           for o in var["options"]) != \
+                    [0, 0x400, 0x800, 0xC00] or \
+                    int(var["options"][var["defaultval"]]
+                        ["value"], 16) != 0 or var["value"] != 0:
+                sys.exit("Bonus Life must be the persistent "
+                         "id-4 DIP list, values 0/400/800/C00, "
+                         "default value 0")
     for var in variables:
         if var["type"] == "check" and "value_off" not in var:
             sys.exit(f"check {var['name']} missing value_off key")
     by_name = {var["name"]: var for var in variables}
     # Coinage merge (Syl, 2026-12-27): no game keeps separate
     # Coin A / Coin B entries; the merged list reuses Coin
-    # A's id 1 (saved Coin A migrates, Coin B id 2 retired),
-    # covers both DIP fields (mask 0xF0) and defaults to the
-    # first choice, so the composed default word below is
-    # unchanged. Same! (1P) has no coin DIPs and no Coinage.
+    # A's id 1 (saved Coin A migrates, Coin B id 2 retired)
+    # and covers both DIP fields (mask 0xF0). Order (Syl,
+    # 2026-12-28): Free Play very first where it exists
+    # (nowhere in Toaplan V1), then credits-per-coin ratio
+    # ascending, slot A then slot B. The default follows
+    # its factory value 0, so the composed default word
+    # below is unchanged; only the default index moved
+    # (simple list 0 -> 1). The twelve explicit A/B
+    # versions lost the setting entirely the same day
+    # (Syl): the coupled A/B list is operator pricing for
+    # two coin denominations, not a readable price on
+    # Pocket, so the factory A 1 coin / B 2 credits
+    # (bits 7:4 = 0) is forced by the Service Mode mask,
+    # like Cabinet/Flip before it; a saved Coinage entry
+    # (id 1) on those versions is dropped at install.
+    # Same! (1P) has no coin DIPs and no Coinage either.
+    # Cabinet removed everywhere (Syl, 2026-12-27): Truxton,
+    # Rally Bike, Hellfire 1P, Same! 1P and Zero Wing 1P had
+    # a Cabinet list; the Upright bit is now forced by the
+    # Service Mode mask/values of those presets (and, on
+    # Truxton/Same! 1P, the Flip/unused bits its mask also
+    # covered). A saved Cabinet entry (id 8) is dropped at
+    # install (migrate-settings.py); MRAs keep the DIP.
+    if "Cabinet" in by_name:
+        sys.exit("Cabinet setting removed; Upright is forced")
+    # Flip Screen removed everywhere: merged into Orientation
+    # on the vertical games (2026-12-27) and dropped, normal
+    # forced, on the nine horizontal versions (Demon's World
+    # Sets 1-5, Hellfire 2P/1P, Zero Wing 2P/1P, 2026-12-28).
+    # Its DIP-bit coverage moved to each Service Mode mask
+    # (Demon's World already covered it), values carrying
+    # bit 1 = 0 in every state, so the composed DIP word is
+    # the old Flip OFF word. A saved Flip entry (id 9) is
+    # dropped at install (migrate-settings.py); MRAs keep
+    # the DIP definition, like Cabinet.
+    if "Flip Screen" in by_name:
+        sys.exit("Flip Screen setting removed; normal is forced")
     if "Coin A" in by_name or "Coin B" in by_name:
         sys.exit("Coin A and Coin B must be merged into Coinage")
     if "Coinage" in by_name:
@@ -317,17 +406,45 @@ def validate_interact_preset(preset, expected_order, composed,
         if (coin["id"] != 1 or not coin["persist"]
                 or coin["address"] != "0xfa000000"
                 or int(coin["mask"], 16) != (~0xF0) & 0xFFFFFFFF
-                or coin["defaultval"] != 0
-                or len(coin["options"]) != 4
+                or [o["name"] for o in coin["options"]] !=
+                    ["1 Coin/1 Credit", "1 Coin/2 Credits",
+                     "2 Coins/1 Credit", "2 Coins/3 Credits"]
+                or sorted(int(o["value"], 16)
+                          for o in coin["options"]) !=
+                [0, 0x50, 0xA0, 0xF0]
+                or int(coin["options"][coin["defaultval"]]
+                       ["value"], 16) != 0
+                or coin["value"] != 0
                 or any(len(o["name"]) > 23
                        for o in coin["options"])):
             sys.exit("Coinage must be the persistent id-1 DIP "
-                     "list covering bits 7:4, default first")
-    # Weapons (Syl, 2026-12-27): Turbo+Auto Bomb merged
+                     "list covering bits 7:4, grouped by coin "
+                     "count, default value 0")
+    else:
+        # No Coinage entry (the twelve A/B versions, Same!
+        # 1P): the coin DIP bits 7:4 must stay covered and
+        # forced to the factory value 0 in every state, so
+        # the all-ones composition cannot leak the dearest
+        # A/B step (0xF0) and no saved choice can revive it.
+        covering = [v for v in variables
+                    if v["address"] == "0xfa000000"
+                    and not (int(v["mask"], 16) & 0xF0)]
+        if not covering:
+            sys.exit("a DIP mask must cover the coin bits "
+                     "7:4 when Coinage is removed")
+        for var in covering:
+            values = ([int(o["value"], 16)
+                       for o in var["options"]]
+                      if var["type"] == "list" else
+                      [var["value"], var["value_off"]])
+            if any(value & 0xF0 for value in values):
+                sys.exit(f"{var['name']} must force the coin "
+                         f"bits 7:4 to factory 0")
+    # Weapon Assist (Syl, 2026-12-27): Turbo+Auto Bomb merged
     # list id 13 on Truxton/Fire Shark/Out Zone; Vimana
     # keeps plain Auto Bomb check id 25 after Invincibility.
-    if "Weapons" in by_name:
-        w = by_name["Weapons"]
+    if "Weapon Assist" in by_name:
+        w = by_name["Weapon Assist"]
         names = [o["name"] for o in w["options"]]
         if names not in (["Off", "Turbo Shot", "Auto Bomb",
                           "Both"],
@@ -342,7 +459,7 @@ def validate_interact_preset(preset, expected_order, composed,
                 "Turbo Shot" in by_name or \
                 "Turbo Shot (smart)" in by_name or \
                 "Auto Bomb" in by_name:
-            sys.exit("Weapons must be the persistent id-13 "
+            sys.exit("Weapon Assist must be the persistent id-13 "
                      "Turbo+Auto Bomb list, Off default")
     if "Auto Bomb" in by_name:
         bomb = by_name["Auto Bomb"]
@@ -368,7 +485,7 @@ def validate_interact_preset(preset, expected_order, composed,
         # choices must reproduce the four old Flip/Rotate
         # combinations, Upright (Rotate ON, Flip OFF) by
         # default, and the DIP Flip bit must stay covered
-        # (Cabinet mask widened) so it cannot leak 1.
+        # (Service Mode mask) so it cannot leak 1.
         if "Flip Screen" in by_name or \
                 "Rotate screen" in by_name:
             sys.exit("merged Orientation replaces Flip Screen "
@@ -396,17 +513,27 @@ def validate_interact_preset(preset, expected_order, composed,
         if "Rotate screen" in by_name:
             sys.exit("horizontal game must not carry a dead "
                      "Rotate screen entry")
-        flip = by_name["Flip Screen"]
-        if flip["defaultval"] != 0:
-            sys.exit("Flip Screen must default OFF")
+        # Flip Screen removed (2026-12-28): the DIP Flip bit
+        # must stay covered, and every variable covering it
+        # must force it to normal (0) in every state/option,
+        # so no all-ones leak and no saved choice can flip.
+        covering = [v for v in variables
+                    if v["address"] == "0xfa000000"
+                    and not (int(v["mask"], 16) & 0b10)]
+        if not covering:
+            sys.exit("a DIP mask must cover the Flip bit "
+                     "on horizontal games")
+        for var in covering:
+            values = ([int(o["value"], 16)
+                       for o in var["options"]]
+                      if var["type"] == "list" else
+                      [var["value"], var["value_off"]])
+            if any(value & 0b10 for value in values):
+                sys.exit(f"{var['name']} must force the Flip "
+                         f"bit to normal (0)")
     else:
-        rotate = by_name["Rotate screen"]
-        if rotate["defaultval"] != rotate_default \
-                or rotate["value"] != 4:
-            sys.exit("Rotate screen must default ON (value 4)")
-        flip = by_name["Flip Screen"]
-        if flip["defaultval"] != 0:
-            sys.exit("Flip Screen must default OFF")
+        sys.exit("separate Rotate/Flip entries are retired; "
+                 "use merged Orientation or rotate_default=None")
     # Fire Shark and Truxton carry the smart variant (suspended
     # while the red flamethrower / blue homing weapon is
     # equipped, Syl 2026-12-25); same id, address and
@@ -595,18 +722,6 @@ def truxton_preset():
         coinage([("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x10), ("2 Coins/1 Credit", 0x20), ("2 Coins/3 Credits", 0x30)],
                 [("1 Coin/1 Credit", 0x00), ("1 Coin/2 Credits", 0x40), ("2 Coins/1 Credit", 0x80), ("2 Coins/3 Credits", 0xC0)]),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        # Turbo Shot (smart) (Syl, 2026-12-24/25): status word
-        # bit 13, like Rotate screen on bit 2, so toggling it
-        # does not reset the core the way a DIP-word change
-        # would. Persistent, Off by default, right after
-        # Difficulty (same convention as Salamander). While On,
-        # a held Shot pulses one frame in five (~11.5 Hz); Bomb
-        # is never pulsed. Smart: the pulse train suspends
-        # itself while the blue homing weapon is equipped
-        # (releasing Shot destroys it, like Fire Shark's red
-        # flamethrower needs Shot held steady) and resumes
-        # for the other weapons.
-        weapons(smart=True),
         # Start Stage / Start Loop (Syl, 2026-12-25): free status
         # bits, non-persistent like Salamander's, right after Turbo
         # Shot. Stage 2-5 start at their stage-music area with the
@@ -625,6 +740,11 @@ def truxton_preset():
                      "3 Poison Asteroid", "4 Galaxy Pool",
                      "5 Magman Asteroid"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
+        # Weapon Assist (Syl, 2026-12-29): sits just above
+        # Weapon so the two weapon settings read together.
+        # Persistent, Off by default; smart turbo suspends
+        # while the blue homing weapon is equipped.
+        weapons(smart=True),
         # Weapon (Syl, 2026-12-26): free status bits 22:21,
         # non-persistent like Start Stage/Loop, right after
         # them so the practice combination reads together.
@@ -639,11 +759,15 @@ def truxton_preset():
                     ["Original", "Red - Power Shot",
                      "Green - Truxton Beam",
                      "Blue - Thunder Laser"]),
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        dip("Lives", 5, 0x3000, [("5", 0x1000), ("4", 0x2000),
+                                 ("3 (default)", 0x0000), ("2", 0x3000)], 2),
+        # Bonus Life order (Syl, 2026-12-27): recurring
+        # thresholds ascending, then Only, then None last;
+        # values and the default choice are unchanged, only
+        # the option order (default index 0 -> 1) moved.
         dip("Bonus Life", 4, 0xC00,
-            [("70k 270k 200k+", 0x000), ("50k 200k 150k+", 0x400),
-             ("100k Only", 0x800), ("None", 0xC00)], 0),
+            [("50k 200k 150k+", 0x400), ("70k 270k 200k+", 0x000),
+             ("100k Only", 0x800), ("None", 0xC00)], 1),
         check("Allow Continue", 6, 15, 0, True),
         # Invincibility (Syl, 2026-12-25): Truxton has no
         # dedicated invulnerability DIP (DSWB bit 6 is DIP
@@ -672,7 +796,7 @@ def truxton_preset():
                      {"name": "Small", "value": hex(1 << 26)},
                      {"name": "Invincible",
                       "value": hex(1 << 20)}]},
-        # Auto Bomb rides the Weapons list above (merged
+        # Auto Bomb rides the Weapon Assist list above (merged
         # with Turbo Shot, Syl 2026-12-27).
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
@@ -689,13 +813,11 @@ def truxton_preset():
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA", 0x40000),
              ("Europe", 0x20000), ("USA (Romstar)", 0x10000)], 0),
-        # Cabinet mask also covers DSWA bit 1 (Flip Screen):
-        # Flip moved into the Orientation list below (status
-        # bit 23, forced in hardware by the top level since
-        # the 2026-12-27 TATE-direction fix), so the DIP bit
-        # itself is forced to 0 here and cannot leak 1 from
-        # PocketOS all-ones composition.
-        dip("Cabinet", 8, 0x3, [("Cocktail", 0), ("Upright", 1)], 1),
+        # No Cabinet setting (Syl, 2026-12-27): Upright
+        # (DSWA bit 0 = 1) is forced by the Service / DIP
+        # Display mask and values below, which also cover
+        # DSWA bit 1 (Flip Screen, moved into Orientation,
+        # forced 0 towards the game).
         # Orientation (Syl, 2026-12-26): Flip Screen and
         # Rotate screen merged into one list to free the
         # menu slot Weapon needed at the APF maximum of 16.
@@ -733,24 +855,30 @@ def truxton_preset():
         # (2026-12-25): the two switches stay separate choices,
         # including both at once. The MRA keeps them as separate
         # DIP entries.
-        dip("Service / DIP Display", 10, 0x4004,
-            [("Off", 0), ("Service Mode", 4),
-             ("DIP Display", 1 << 14),
-             ("Both", 4 | (1 << 14))], 0),
+        # Mask also covers Cabinet bit 0 (forced Upright,
+        # value 1 in every option) and Flip bit 1 (forced
+        # 0), transferred from the removed Cabinet entry.
+        dip("Service / DIP Display", 10, 0x4007,
+            [("Off", 1), ("Service Mode", 4 | 1),
+             ("DIP Display", (1 << 14) | 1),
+             ("Both", 4 | (1 << 14) | 1)], 0),
         # No grey "Default" seed entry (Syl's standing rule): every
         # used DIP bit is covered above, proven by
         # validate_interact_preset() on every package build.
     ]
+    # Hitbox order (Syl, 2026-12-29): Hitbox sits in the
+    # comfort block, Weapon Assist / Weapon / Hitbox / Lives,
+    # as in Gradius/Salamander. Order only, ids unchanged.
+    _order = ["Coinage", "Difficulty", "Start Stage",
+              "Start Loop", "Weapon Assist", "Weapon", "Hitbox",
+              "Lives", "Bonus Life", "Allow Continue",
+              "Demo Sounds", "Region", "Orientation",
+              "Service / DIP Display"]
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
-        preset,
-        ["Coinage", "Difficulty", "Weapons",
-         "Start Stage", "Start Loop", "Weapon", "Lives",
-         "Bonus Life", "Allow Continue", "Hitbox",
-         "Demo Sounds", "Region", "Cabinet",
-         "Orientation",
-         "Service / DIP Display"],
+        preset, _order,
         0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
         merged_orientation=True)
     return preset
@@ -787,11 +915,16 @@ def outzone_preset():
         status_list("Start Stage", 14, 14,
                     ["1", "2", "3", "4", "5", "6", "7"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("2", 0x2000), ("1", 0x3000)], 0),
+        dip("Lives", 5, 0x3000, [("5", 0x1000), ("3 (default)", 0x0000),
+                                 ("2", 0x2000), ("1", 0x3000)], 1),
+        # Bonus Life strict numeric order (Syl, 2026-12-28):
+        # first threshold ascending (200k, then the two 300k
+        # choices), finite 300k Only before repeating Every
+        # 300k at the equal threshold, None last; default
+        # choice unchanged (Every 300k, default index 2).
         dip("Bonus Life", 4, 0xC00,
-            [("Every 300k", 0x000), ("200k and 500k", 0x400),
-             ("300k Only", 0x800), ("None", 0xC00)], 0),
+            [("200k and 500k", 0x400), ("300k Only", 0x800),
+             ("Every 300k", 0x000), ("None", 0xC00)], 2),
         check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte (unused jumper
@@ -814,7 +947,7 @@ def outzone_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Weapons",
+        ["Coinage", "Difficulty", "Weapon Assist",
          "Start Stage", "Start Loop", "Lives", "Bonus Life",
          "Invincibility", "Demo Sounds", "Region",
          "Orientation", "Service Mode"],
@@ -824,11 +957,12 @@ def outzone_preset():
 
 def hellfire_preset(variant="main"):
     # Hellfire (2P set, pcb 3) is horizontal: MOD carries no
-    # vertical bit and no dipflip xor (0x8030), Flip Screen is the
-    # game's own DIP (DSWA bit 1, cocktail flip, default OFF) and
-    # there is no Rotate screen entry -- the status bit only gates
-    # the scaler rotation for vertical games, so it would be a
-    # dead toggle here. DIP values follow the upstream MRA and
+    # vertical bit and no dipflip xor (0x8030), and there is no
+    # Rotate screen entry -- the status bit only gates the
+    # scaler rotation for vertical games, so it would be a dead
+    # toggle here. Flip Screen (DSWA bit 1, cocktail flip) was
+    # removed 2026-12-28, normal forced by the Service Mode
+    # mask below. DIP values follow the upstream MRA and
     # the Hellfire DIP sheet, cross-checked against MAME; defaults
     # are the MRA's (00,00,00 = Japan). Menu order mirrors the
     # other games: gameplay first, Turbo Shot after Difficulty,
@@ -836,22 +970,20 @@ def hellfire_preset(variant="main"):
     # unused DSWA bit 0 and DSWB bit 15 are covered by the Service
     # Mode variable's mask so they cannot leak 1; no grey Default.
     # Alternative (Syl, 2026-12-26): the 1P set (hellfire1),
-    # alternating players. Same board/layout; DSWA bit 0 becomes
-    # Cabinet (Upright default) and DSWB bit 15 Allow Continue
+    # alternating players. Same board/layout; DSWA bit 0 is
+    # Cabinet (forced Upright, no setting since 2026-12-27)
+    # and DSWB bit 15 Allow Continue
     # (Yes default), mirroring Zero Wing (1P, Checkpoints); Region keeps the
     # fixed TJUMP bits 16,17 wiring with Japan default. Start
     # Stage/Loop ride the same status bits, substituted at the
     # 1P set's own RAM addresses (hellfire_stage, MOD 0x8038).
     variables = [
-        # Coinage is region-conditional in MAME (the upstream MRA
-        # ids flatten both tables: 7 ids for Coin A, 8 for Coin
-        # B). The labels below are the Japan table, matching the
-        # default Region and the DIP sheet (Coin B factory setting
-        # 1 Coin/2 Credits); USA/Europe swap in the world table
-        # (Coin A 1/1, 1/2, 2/1, 2/3; Coin B 1/1, 1/2, 2/1, 2/3),
-        # which the Pocket list cannot express per region.
-        coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
-                [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
+        # No Coinage setting (Syl, 2026-12-28): Hellfire's
+        # coin DIPs are the explicit A/B table (Coin A coins
+        # per credit, Coin B credits per coin, region-
+        # conditional in MAME on top), operator pricing for
+        # two denominations; the factory A 1 coin / B 2
+        # credits is forced by the Service Mode mask below.
         # Uniform difficulty labels (Syl, 2026-12-25): plain
         # words only, no DIP-sheet rank letters.
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
@@ -880,8 +1012,10 @@ def hellfire_preset(variant="main"):
         # 3,1,2,5); MAME lists 3,5,4,2 for the same bits. The
         # default is 3 under both, so only the non-default labels
         # are in question -- flagged for Syl's hardware check.
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("1", 0x1000),
-                                 ("2", 0x2000), ("5", 0x3000)], 0),
+        # Displayed descending (Syl, 2026-12-27), values kept:
+        # 5=0x3000, 3=0, 2=0x2000, 1=0x1000.
+        dip("Lives", 5, 0x3000, [("5", 0x3000), ("3 (default)", 0x0000),
+                                 ("2", 0x2000), ("1", 0x1000)], 1),
         # "Extend" in the upstream MRA; Bonus Life for menu
         # consistency with the other games. The second schedule
         # is 100k, then 350k, then every 250k (MRA: 100k/250k).
@@ -904,40 +1038,42 @@ def hellfire_preset(variant="main"):
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA", 0x10000),
              ("Europe", 0x20000)], 0),
-        # 1P set only: Cabinet (DSWA bit 0, Upright default),
-        # in the display group before Flip Screen.
-        *([dip("Cabinet", 8, 0x1,
-               [("Cocktail", 0), ("Upright", 1)], 1)]
-          if variant == "1p" else []),
-        check("Flip Screen", 9, 1, 2, False),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
-        # MRA); on the main set the mask also covers the unused
-        # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
-        # On the 1P set those bits are Cabinet / Allow Continue.
+        # MRA); the mask also covers Flip bit 1 (forced normal,
+        # 0 in both states; Flip Screen removed 2026-12-28,
+        # coverage transferred here) and the coin bits 7:4
+        # (forced factory A 1/B 2, 0 in both states; Coinage
+        # A/B removed 2026-12-28). On the main set it also
+        # covers the unused DSWA bit 0 and DSWB bit 15, forced
+        # 0 in both states. On the 1P set bit 15 is Allow
+        # Continue and bit 0 is Cabinet, forced Upright (1 in
+        # both states; Cabinet removed 2026-12-27).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x0004 if variant == "1p"
-                        else 0x8005)) & 0xFFFFFFFF),
-         "defaultval": 0, "value": 4, "value_off": 0},
+         "mask": hex((~(0x00F7 if variant == "1p"
+                        else 0x80F7)) & 0xFFFFFFFF),
+         "defaultval": 0,
+         "value": 5 if variant == "1p" else 4,
+         "value_off": 1 if variant == "1p" else 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     if variant == "1p":
         validate_interact_preset(
             preset,
-            ["Coinage", "Difficulty", "Turbo Shot",
+            ["Difficulty", "Turbo Shot",
              "Start Stage", "Start Loop", "Lives", "Bonus Life",
              "Allow Continue", "Invincibility", "Demo Sounds",
-             "Region", "Cabinet", "Flip Screen", "Service Mode"],
+             "Region", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
     else:
         validate_interact_preset(
             preset,
-            ["Coinage", "Difficulty", "Turbo Shot",
+            ["Difficulty", "Turbo Shot",
              "Start Stage", "Start Loop", "Lives", "Bonus Life",
              "Invincibility", "Demo Sounds", "Region",
-             "Flip Screen", "Service Mode"],
+             "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
             rotate_default=None)  # horizontal: no Rotate entry
     region = next(v for v in variables if v["name"] == "Region")
@@ -953,10 +1089,11 @@ def hellfire_preset(variant="main"):
 def zerowing_preset(variant="main"):
     # Zero Wing (2P set, pcb 0) is horizontal like Hellfire: MOD
     # carries neither the vertical bit nor the dipflip xor
-    # (0x8000), Flip Screen is the game's own DIP (DSWA bit 1,
-    # default OFF) and there is no Rotate screen entry -- the
+    # (0x8000), and there is no Rotate screen entry -- the
     # status bit only gates the scaler rotation for vertical
-    # games, so it would be a dead toggle here. DIP values follow
+    # games, so it would be a dead toggle here. Flip Screen
+    # (DSWA bit 1) was removed 2026-12-28, normal forced by
+    # the Service Mode mask below. DIP values follow
     # MAME's zerowing definitions, cross-checked against the
     # upstream MRA; defaults are the MRA's (00,00,00 = USA).
     # Menu order mirrors Hellfire: gameplay first, Turbo Shot
@@ -966,7 +1103,8 @@ def zerowing_preset(variant="main"):
     # leak 1; no grey Default entry.
     # Alternative (Syl, 2026-12-25): the 1P set (zerowing1),
     # alternating players with checkpoints and full power-down.
-    # Same board/layout/MOD; DSWA bit 0 becomes Cabinet, DSWB
+    # Same board/layout/MOD; DSWA bit 0 is Cabinet (forced
+    # Upright, no setting since 2026-12-27), DSWB
     # bit 15 Allow Continue, and Region widens to TJUMP bits
     # 16,17 (Japan 0, USA 1, Europe 2/3). Presented as the
     # Japan set, so Region defaults to Japan and the coin labels
@@ -1019,8 +1157,8 @@ def zerowing_preset(variant="main"):
                      "6 Barricade Zone", "7 Bellon",
                      "8 Gerbarra"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        dip("Lives", 5, 0x3000, [("5", 0x1000), ("4", 0x2000),
+                                 ("3 (default)", 0x0000), ("2", 0x3000)], 2),
         # "Extend" in the upstream MRA; Bonus Life for menu
         # consistency, schedules from MAME.
         dip("Bonus Life", 4, 0xC00,
@@ -1045,21 +1183,21 @@ def zerowing_preset(variant="main"):
              ("Europe", 0x30000)]
             if variant == "1p" else
             [("USA", 0x00000), ("Europe", 0x20000)], 0),
-        # 1P set only: Cabinet (DSWA bit 0, Upright default),
-        # in the display group before Flip Screen.
-        *([dip("Cabinet", 8, 0x1,
-               [("Cocktail", 0), ("Upright", 1)], 1)]
-          if variant == "1p" else []),
-        check("Flip Screen", 9, 1, 2, False),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
-        # MRA); on the main set the mask also covers the unused
-        # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
-        # On the 1P set those bits are Cabinet / Allow Continue.
+        # MRA); the mask also covers Flip bit 1 (forced normal,
+        # 0 in both states; Flip Screen removed 2026-12-28,
+        # coverage transferred here). On the main set it also
+        # covers the unused DSWA bit 0 and DSWB bit 15, forced
+        # 0 in both states. On the 1P set bit 15 is Allow
+        # Continue and bit 0 is Cabinet, forced Upright (1 in
+        # both states; Cabinet removed 2026-12-27).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x0004 if variant == "1p"
-                        else 0x8005)) & 0xFFFFFFFF),
-         "defaultval": 0, "value": 4, "value_off": 0},
+         "mask": hex((~(0x0007 if variant == "1p"
+                        else 0x8007)) & 0xFFFFFFFF),
+         "defaultval": 0,
+         "value": 5 if variant == "1p" else 4,
+         "value_off": 1 if variant == "1p" else 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -1069,8 +1207,8 @@ def zerowing_preset(variant="main"):
             ["Coinage", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Start Stage", "Start Loop",
              "Lives", "Bonus Life", "Allow Continue",
-             "Invincibility", "Demo Sounds", "Region", "Cabinet",
-             "Flip Screen", "Service Mode"],
+             "Invincibility", "Demo Sounds", "Region",
+             "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
     else:
@@ -1079,8 +1217,7 @@ def zerowing_preset(variant="main"):
             ["Coinage", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Start Stage", "Start Loop",
              "Lives", "Bonus Life", "Invincibility",
-             "Demo Sounds", "Region", "Flip Screen",
-             "Service Mode"],
+             "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
             rotate_default=None)
     return preset
@@ -1088,7 +1225,10 @@ def zerowing_preset(variant="main"):
 
 def demonsworld_preset(variant="set12"):
     # Demon's World / Horror Story (TP-016, pcb 8) is horizontal:
-    # MOD 0x8080, no Rotate screen entry, Flip Screen default OFF.
+    # MOD 0x8080, no Rotate screen entry. Flip Screen was
+    # removed 2026-12-28, normal forced: the Service Mode mask
+    # already covered the Flip bit (0x8007), so only the menu
+    # entry goes; its values already carried bit 1 = 0.
     # DIP values/defaults follow MAME. Coinage is conditional in
     # the program (region/jumper tables); the Pocket list cannot
     # express that, so labels follow the default region table
@@ -1129,7 +1269,12 @@ def demonsworld_preset(variant="set12"):
                          ("World/Taito Japan", 0x020000)], 3)
         composed = 0x020000
     variables = [
-        coinage(coin_a, coin_b),
+        # Coinage only on Sets 1-2 (simple table); Sets 3-5
+        # carry the explicit A/B table, removed 2026-12-28
+        # with the factory A 1/B 2 forced by the Service
+        # Mode mask below.
+        *([coinage(coin_a, coin_b)]
+          if variant == "set12" else []),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # No Turbo Shot here (Syl, 2026-12-25): the PCB's
         # native Rapid Shot button already covers it.
@@ -1138,29 +1283,33 @@ def demonsworld_preset(variant="set12"):
         # no Start Loop (no loop word/rank progression).
         status_list("Start Stage", 14, 14,
                     [str(i) for i in range(1, 11)], hi_bit=24),
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("2", 0x2000), ("1", 0x3000)], 0),
+        dip("Lives", 5, 0x3000, [("5", 0x1000), ("3 (default)", 0x0000),
+                                 ("2", 0x2000), ("1", 0x3000)], 1),
         dip("Bonus Life", 4, 0xC00,
             [("30K, every 100K", 0x000), ("50K and 100K", 0x400),
              ("100K Only", 0x800), ("None", 0xC00)], 0),
         check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         territory,
-        check("Flip Screen", 9, 1, 2, False),
-        # Service Mode mask also covers unused DSWA bit 0 and
-        # DSWB bit 15, forced 0 in both states; no grey Default.
+        # Service Mode mask also covers Flip bit 1 (forced
+        # normal, 0 in both states), unused DSWA bit 0 and
+        # DSWB bit 15, forced 0; on Sets 3-5 it also covers
+        # the coin bits 7:4 (forced factory A 1/B 2); no
+        # grey Default.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x8007)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "value_off": 0},
+         "mask": hex((~(0x8007 if variant == "set12"
+                        else 0x80F7)) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Start Stage",
+        (["Coinage"] if variant == "set12" else []) +
+        ["Difficulty", "Start Stage",
          "Lives", "Bonus Life", "Invincibility", "Demo Sounds",
-         "Region", "Flip Screen", "Service Mode"],
+         "Region", "Service Mode"],
         composed,
         rotate_default=None)
     return preset
@@ -1168,9 +1317,10 @@ def demonsworld_preset(variant="set12"):
 
 def fireshark_preset(variant="main"):
     # Fire Shark (TP-017, pcb 5) is vertical like Truxton/Out
-    # Zone: MOD 0x8055 (vertical + dipflip xor + pcb 5), Flip
-    # Screen is DSWA bit 1 ("Screen Rotation" in the upstream
-    # MRA), Rotate screen defaults ON. DIP values follow the
+    # Zone: MOD 0x8055 (vertical + dipflip xor + pcb 5);
+    # Orientation is the merged status-word list, DIP Flip
+    # bit 1 ("Screen Rotation" in the upstream MRA) covered
+    # by the Service Mode mask, forced 0. DIP values follow the
     # upstream MRA, except Region defaults to Europe as in
     # MAME (DSWA=00, DSWB=00, TJUMP=02). Menu order mirrors the other games: gameplay first,
     # Turbo Shot (smart) after Difficulty, Region right after Demo
@@ -1182,18 +1332,18 @@ def fireshark_preset(variant="main"):
     # coinage-only duplicate of Same! 2P): Same! Same! Same!
     # 2P/1P, Fire Shark Korea easier/harder. Same
     # board/layout/MOD; only the TJUMP byte
-    # (and, on the 1P set, Cabinet, the absent coin DIPs and
+    # (and, on the 1P set, the forced-Upright Cabinet bit,
+    # the absent coin DIPs and
     # MOD bit 3 flagging its shifted player struct for the
     # smart-Turbo snoop) differs, per MAME's toaplan1
     # definitions.
+    # No Coinage setting (Syl, 2026-12-28): the Fire Shark
+    # family coin DIPs are the explicit A/B table (Coin A
+    # coins per credit, Coin B credits per coin), operator
+    # pricing for two denominations; the factory A 1 coin /
+    # B 2 credits is forced by the Service Mode mask below
+    # (Same! 1P already had no coin DIPs).
     variables = []
-    if variant != "cabinet":
-        # Coinage differs from Truxton: Coin A counts coins per
-        # credit, Coin B credits per coin (upstream MRA ids).
-        variables += [
-            coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
-                    [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
-        ]
     if variant == "main":
         region_vars = [
             # USA, Europe, variant after (Syl, 2026-12-27);
@@ -1219,14 +1369,13 @@ def fireshark_preset(variant="main"):
              "defaultval": 1, "value": 0, "value_off": 0x30000},
         ]
     elif variant == "cabinet":
-        # Same 1P set: Cabinet is DSWA bit 0 (Upright default),
-        # no coin DIPs (DSWA bits 4-7 unknown) and no TJUMP use;
-        # the Cabinet mask covers those unused bits so they are
-        # forced to 0 instead of leaking 1.
-        region_vars = [
-            dip("Cabinet", 8, 0xFF00F1,
-                [("Cocktail", 0), ("Upright", 1)], 1),
-        ]
+        # Same 1P set: Cabinet is DSWA bit 0, forced Upright
+        # (no Cabinet setting since 2026-12-27), no coin DIPs
+        # (DSWA bits 4-7 unknown) and no TJUMP use; the Service
+        # Mode mask below covers those unused bits (forced 0)
+        # plus the Cabinet bit (forced 1), transferred from
+        # the removed Cabinet entry (mask was 0xFF00F1).
+        region_vars = []
     else:
         raise ValueError(f"unknown fireshark variant {variant!r}")
     variables += [
@@ -1245,9 +1394,7 @@ def fireshark_preset(variant="main"):
         # non-persistent, right after Turbo Shot (smart). Ten
         # stages (Operation A-J, Toaplan Wiki) overflow the
         # 3-bit stage field, so stage bit 3 rides free status
-        # bit 24 (hi_bit), gated to pcb 5 in the HDL. Main set
-        # reaches the APF limit of 16 settings with these two;
-        # Flip Screen and Rotate screen stay separate.
+        # bit 24 (hi_bit), gated to pcb 5 in the HDL.
         status_list("Start Stage", 14, 14,
                     ["1 Operation A", "2 Operation B",
                      "3 Operation C", "4 Operation D",
@@ -1257,12 +1404,16 @@ def fireshark_preset(variant="main"):
                     hi_bit=24),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         # "Hero Counts" in the upstream MRA.
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        dip("Lives", 5, 0x3000, [("5", 0x1000), ("4", 0x2000),
+                                 ("3 (default)", 0x0000), ("2", 0x3000)], 2),
         # "Extend" in the upstream MRA.
+        # Bonus Life order (Syl, 2026-12-27): 50k/150k,
+        # 70k/200k, 100k, None -- recurring thresholds
+        # ascending, the single 100k after them, None
+        # last; default choice unchanged (index 0 -> 1).
         dip("Bonus Life", 4, 0xC00,
-            [("70k/200k", 0x000), ("50k/150k", 0x400),
-             ("100k", 0x800), ("None", 0xC00)], 0),
+            [("50k/150k", 0x400), ("70k/200k", 0x000),
+             ("100k", 0x800), ("None", 0xC00)], 1),
         # "Continue Play" in the upstream MRA.
         check("Allow Continue", 6, 15, 0, True),
         # Hitbox (Syl, 2026-12-27): Normal / Small /
@@ -1296,27 +1447,41 @@ def fireshark_preset(variant="main"):
         orientation(),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
         # MRA); mask also covers the unused DSWA bit 0, forced 0
-        # in both states.
+        # in both states, and the coin bits 7:4 (forced
+        # factory A 1/B 2; Coinage A/B removed 2026-12-28).
+        # Cabinet variant (Same! 1P): the mask additionally
+        # covers the coin/TJUMP unused bits and the Cabinet
+        # bit, forced Upright (1 in both states).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         # Cabinet variant: bit 0 is Cabinet, not unused.
-         "mask": hex((~(0x4006 if variant == "cabinet"
-                        else 0x4007)) & 0xFFFFFFFF),
-         "defaultval": 0, "value": 4, "value_off": 0},
+         "mask": hex((~(0xFF40F7 if variant == "cabinet"
+                        else 0x40F7)) & 0xFFFFFFFF),
+         "defaultval": 0,
+         "value": 5 if variant == "cabinet" else 4,
+         "value_off": 1 if variant == "cabinet" else 0},
     ]
+    # Hitbox order (Syl, 2026-12-29): Weapon Assist and
+    # Hitbox sit in the comfort block after Start Stage /
+    # Start Loop and before Lives, as in Gradius/Salamander.
+    # Order only, ids unchanged.
+    _order = ["Difficulty", "Start Stage", "Start Loop",
+              "Weapon Assist", "Hitbox", "Lives", "Bonus Life",
+              "Allow Continue", "Demo Sounds", "Region",
+              "Region Notice", "Orientation", "Service Mode"]
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    base = ["Difficulty", "Weapons", "Start Stage",
-            "Start Loop", "Lives",
-            "Bonus Life", "Allow Continue", "Hitbox",
+    base = ["Difficulty", "Start Stage", "Start Loop",
+            "Weapon Assist", "Hitbox", "Lives",
+            "Bonus Life", "Allow Continue",
             "Demo Sounds"]
     tail = ["Orientation", "Service Mode"]
     orders = {
-        "main": (["Coinage"] + base +
-                 ["Region", "Region Notice"] + tail, 0x020000),
-        "territory": (["Coinage"] + base +
-                      ["Region Notice"] + tail, 0x000000),
-        "cabinet": (base + ["Cabinet"] + tail, 0x000001),
+        "main": (base + ["Region", "Region Notice"] + tail,
+                 0x020000),
+        "territory": (base + ["Region Notice"] + tail,
+                      0x000000),
+        "cabinet": (base + tail, 0x000001),
     }
     order, composed = orders[variant]
     validate_interact_preset(preset, order, composed,
@@ -1326,7 +1491,8 @@ def fireshark_preset(variant="main"):
 
 def vimana_preset(region_default=2):
     # Vimana (TP-019, pcb 6) is vertical like Fire Shark: MOD
-    # 0x8065, Flip Screen DSWA bit 1, Rotate screen ON. DSWB and
+    # 0x8065, merged Orientation list, DIP Flip bit 1 covered
+    # by the Service Mode mask, forced 0. DSWB and
     # TJUMP are wired inverted on the board; the preset values
     # are the pre-inversion switch bytes, exactly as MAME's DIP
     # definitions and the upstream MRA list them (the core
@@ -1345,8 +1511,9 @@ def vimana_preset(region_default=2):
                ("Europe", 0x20000), ("Hong Kong", 0x30000),
                ("Korea", 0x40000), ("Taiwan", 0x50000)]
     variables = [
-        coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
-                [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
+        # No Coinage setting (Syl, 2026-12-28): explicit A/B
+        # coin table, factory A 1/B 2 forced by the Service
+        # Mode mask below.
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # Start Stage / Start Loop (Syl, 2026-12-26): six
         # stages, plain numbers (no established names),
@@ -1355,8 +1522,8 @@ def vimana_preset(region_default=2):
         status_list("Start Stage", 14, 14,
                     [str(i) for i in range(1, 7)]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        dip("Lives", 5, 0x3000, [("5", 0x1000), ("4", 0x2000),
+                                 ("3 (default)", 0x0000), ("2", 0x3000)], 2),
         dip("Bonus Life", 4, 0xC00,
             [("70k/200k", 0x000), ("100k/250k", 0x400),
              ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
@@ -1366,16 +1533,18 @@ def vimana_preset(region_default=2):
         check("Demo Sounds", 7, 3, 0, True),
         dip("Region", 11, 0xFF0000, regions, region_default),
         orientation(),
+        # Mask also covers the coin bits 7:4 (forced factory
+        # A 1/B 2; Coinage A/B removed 2026-12-28).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~0x0007) & 0xFFFFFFFF),
+         "mask": hex((~0x00F7) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Start Stage",
+        ["Difficulty", "Start Stage",
          "Start Loop", "Lives", "Bonus Life", "Allow Continue",
          "Invincibility", "Auto Bomb", "Demo Sounds", "Region",
          "Orientation", "Service Mode"],
@@ -1390,8 +1559,9 @@ def rallybike_preset():
     # rotated 90 degrees CW with no setting to fix it):
     # MOD 0x8075, Rotate screen ON, and no Turbo Shot
     # (button 0 is Accelerator; the top also gates turbo off
-    # for pcb 7). Table Type DSWA bit 0 defaults Upright (both
-    # players share one controller, turn-based). Region is
+    # for pcb 7). Table Type DSWA bit 0 is forced Upright
+    # (no Cabinet setting since 2026-12-27; both players
+    # share one controller, turn-based). Region is
     # DSWB bits 12,13; DSWB bits 10,11 and the whole TJUMP byte
     # are unused and covered by the Region mask. Defaults
     # follow the upstream MRA (DSWA=01, DSWB=00). The two USA
@@ -1399,8 +1569,9 @@ def rallybike_preset():
     # the upstream USA/USA-1 labels said nothing (Syl,
     # 2026-12-25).
     variables = [
-        coinage([("1 Coin/1 Credit", 0x00), ("2 Coins/1 Credit", 0x10), ("3 Coins/1 Credit", 0x20), ("4 Coins/1 Credit", 0x30)],
-                [("1 Coin/2 Credits", 0x00), ("1 Coin/3 Credits", 0x40), ("1 Coin/4 Credits", 0x80), ("1 Coin/6 Credits", 0xC0)]),
+        # No Coinage setting (Syl, 2026-12-28): explicit A/B
+        # coin table, factory A 1/B 2 forced by the Service
+        # Mode mask below.
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         check("Allow Continue", 6, 15, 0, True),
         check("DIP Display", 12, 14, 1 << 14, False),
@@ -1408,20 +1579,23 @@ def rallybike_preset():
         dip("Region", 11, 0xFF3C00,
             [("Japan", 0x0000), ("USA (Taito America)", 0x1000),
              ("Europe", 0x2000), ("USA (Romstar)", 0x3000)], 0),
-        dip("Cabinet", 8, 0x0001,
-            [("Cocktail", 0), ("Upright", 1)], 1),
         orientation(),
+        # Service Mode mask also covers Flip bit 1 (forced 0),
+        # Cabinet bit 0 (forced Upright, 1 in both states,
+        # transferred from the removed Cabinet entry) and the
+        # coin bits 7:4 (forced factory A 1/B 2; Coinage A/B
+        # removed 2026-12-28).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~0x0006) & 0xFFFFFFFF),
-         "defaultval": 0, "value": 4, "value_off": 0},
+         "mask": hex((~0x00F7) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 5, "value_off": 1},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Allow Continue",
-         "DIP Display", "Demo Sounds", "Region", "Cabinet",
+        ["Difficulty", "Allow Continue",
+         "DIP Display", "Demo Sounds", "Region",
          "Orientation", "Service Mode"],
         0x000001,  # DSWA=01 (Upright) DSWB=00 TJUMP=00
         turbo=False, merged_orientation=True)
@@ -2454,26 +2628,10 @@ def main():
         "magic": "APF_VER_1",
         "metadata": {
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
-            "description": "Toaplan V1 arcade games (Truxton / "
-                           "Tatsujin, Out Zone, Hellfire (2P, "
-                           "Instant respawn), Fire Shark (2P, "
-                           "Instant respawn), Zero Wing (2P, "
-                           "Instant respawn), Demon's World "
-                           "(Set 1, Western route), Vimana "
-                           "(World) and Rally Bike / Dash "
-                           "Yarou, with Out Zone (Harder), "
-                           "Hellfire (1P, Checkpoints), Zero "
-                           "Wing (1P, Checkpoints), Same! "
-                           "Same! Same!, Korea, Demon's World "
-                           "set and Vimana (JP) alternatives) "
-                           "for the "
-                           "Analogue "
-                           "Pocket, a Pocket port of Erin Olafson's "
-                           "(va7deo) MiSTer core, built on Jotego's "
-                           "jtframe framework. Pauses on a plain "
-                           "black background while the Pocket "
-                           "menu is open, and R pauses the game "
-                           "on a slightly dimmed frozen image.",
+            "description": "Toaplan V1 arcade games for the "
+                           "Analogue Pocket, with quality-of-life "
+                           "options inspired by the modern "
+                           "re-releases. Beta.",
             "author": "syltendo",
             "url": "https://github.com/syltendo/openfpga-toaplan-v1",
             "version": VERSION, "date_release": DATE,
@@ -2676,6 +2834,21 @@ def main():
         "permission and credited to him; it is not covered by\n"
         "the licence above. No game ROMs are included.\n")
 
+    # Short About (Syl, 2026-12-28): no version number, ends
+    # simply Beta, no ROM-building or button inventory.
+    info_text = (
+        "Eight Toaplan V1 arcade games: Truxton, Out Zone, "
+        "Hellfire, Fire Shark, Zero Wing, Demon's World, "
+        "Vimana and Rally Bike, plus alternatives. No ROMs "
+        "are included.\n\n"
+        "Core Settings include, depending on the game, "
+        "Weapon Assist, Auto Bomb, Hitbox, Orientation, "
+        "and Start Stage / Start Loop.\n\n"
+        "Based on Erin Olafson's (va7deo) MiSTer core, "
+        "built on Jotego's jtframe. Platform banner by "
+        "dyreschlock. Pocket port by syltendo.\n\n"
+        "Beta\n")
+
     files = {
         f"Assets/{PLATFORM}/common/README": readme_common.encode(),
         f"Cores/{CORE}/LICENSE": license_text.encode(),
@@ -2684,6 +2857,7 @@ def main():
         f"Cores/{CORE}/core.json": dumps(core_json).encode(),
         f"Cores/{CORE}/data.json": dumps(data_json).encode(),
         f"Cores/{CORE}/icon.bin": icon,
+        f"Cores/{CORE}/info.txt": info_text.encode(),
         f"Cores/{CORE}/input.json": dumps(INPUT).encode(),
         f"Cores/{CORE}/interact.json": dumps(empty_interact).encode(),
         f"Cores/{CORE}/variants.json": dumps(variants).encode(),
