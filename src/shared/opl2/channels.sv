@@ -203,13 +203,13 @@ module channels
      *
      * The 9-channel sum (19-bit accumulator, rhythm channels doubled)
      * is scaled down by 2 before the 16-bit clamp, giving 2x (6 dB)
-     * of headroom: dense mixes -- Fire Shark coop music + SFX was
-     * audibly saturated -- no longer flat-clamp at +/-32767 in the
-     * accumulator domain. The downstream gain stage in
-     * toaplan_v1.sv compensates (doubled multiplier, Fire Shark
-     * slightly less), so unclipped loudness is unchanged there and
-     * reduced on Fire Shark. Lowering that gain alone could not
-     * undo this clamp, which sits before it.
+     * of headroom: dense mixes -- Fire Shark coop and Truxton music
+     * + SFX were audibly saturated docked -- no longer flat-clamp
+     * at +/-32767 in the accumulator domain. The downstream gain
+     * stage in toaplan_v1.sv does not fully compensate: every
+     * Toaplan game gets multiplier 0x0e by default, a net 43.75%
+     * of the accumulator, 4.7 dB below the old 75%. Lowering that
+     * gain alone could not undo this clamp, which sits before it.
      */
     wire signed [CHANNEL_ACCUMULATOR_WIDTH-1:0] channel_acc_scaled =
         self.channel_acc_pre_clamp >>> 1;

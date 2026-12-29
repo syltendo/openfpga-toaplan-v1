@@ -713,32 +713,21 @@ logic  [7:0] opl2_mult;
 //
 // channels.sv now scales the 9-channel accumulator >>>1 before its
 // 16-bit clamp (2x headroom: dense mixes flat-clamped there, which
-// no downstream gain could undo -- Fire Shark coop sounded
-// saturated docked, 2026-12-29). The multipliers below compensate:
-// non-Fire-Shark games double the old values (0x0c/0x08/0x04 ->
-// 0x18/0x10/0x08), so net loudness for unclipped samples is
-// exactly the old 75%/50%/25% of the accumulator, with peaks above
-// the old clamp threshold now passing through (the mono stage
-// below still saturates at full scale). Fire Shark instead gets
-// 0x0e/0x08/0x04: net 43.75%/25%/12.5% of the accumulator, i.e.
-// the default sits 4.7 dB below the old 75% and its loudest
-// possible peak (32767 * 14/16 = 28671) can no longer saturate
-// either stage. Multiplier is 4.4 fixed point (value/16).
+// no downstream gain could undo -- Fire Shark coop and Truxton
+// both sounded saturated docked, 2026-12-29, so this is class-wide,
+// not Fire Shark only). The multipliers below deliberately do not
+// compensate back to the old loudness: 0x0e/0x08/0x04 on the halved
+// sample is a net 43.75%/25%/12.5% of the accumulator, the default
+// 4.7 dB below the old 75%, and the loudest possible peak
+// (32767 * 14/16 = 28671) can no longer saturate either stage.
+// Multiplier is 4.4 fixed point (value/16).
 always_ff @(posedge clk_sys)
-    if (pcb == pcb_fire_shark)
-        unique case (opl2_volume)
-        0: opl2_mult <= 8'h0e;    // net 43.75% of accumulator
-        1: opl2_mult <= 8'h08;    // net 25%
-        2: opl2_mult <= 8'h04;    // net 12.5%
-        3: opl2_mult <= 8'h00;    // 0%
-        endcase
-    else
-        unique case (opl2_volume)
-        0: opl2_mult <= 8'h18;    // net 75% (as before)
-        1: opl2_mult <= 8'h10;    // net 50% (as before)
-        2: opl2_mult <= 8'h08;    // net 25% (as before)
-        3: opl2_mult <= 8'h00;    // 0%
-        endcase
+    unique case (opl2_volume)
+    0: opl2_mult <= 8'h0e;    // net 43.75% of accumulator
+    1: opl2_mult <= 8'h08;    // net 25%
+    2: opl2_mult <= 8'h04;    // net 12.5%
+    3: opl2_mult <= 8'h00;    // 0%
+    endcase
 
 logic signed [15:0] mono;
 
