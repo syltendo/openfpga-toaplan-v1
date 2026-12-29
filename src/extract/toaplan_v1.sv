@@ -243,6 +243,7 @@ reg [7:0] z80_dswb;
 // at the main RAM below where the state-word snoop signals are).
 wire invincible_force;
 wire fs_force_inv;
+wire zw_force_inv;
 reg [7:0] z80_tjump;
 reg [7:0] system;
 
@@ -254,7 +255,7 @@ always @ ( posedge clk_sys ) begin
     if ( pcb == 0 || pcb == 1 || pcb == 2 || pcb == 3 && scroll_debug == 1 ) begin
         // zerowing, hellfire, outzone, outzone conversion debug options
         z80_dswa  <= { sw0[7:3], sw0[2] | invincible_force, sw0[1:0] };
-        z80_dswb  <= { sw1[7], sw1[6] | scroll_debug, sw1[5:0] };
+        z80_dswb  <= { sw1[7], sw1[6] | scroll_debug | zw_force_inv, sw1[5:0] };
         system    <= { vbl, start2 | p1_buttons[3], start1 | p1_buttons[3], coin_b, coin_a, service, key_tilt, key_service };
     end else if ( pcb == 4 && scroll_debug == 1 ) begin
         // truxton debug options
@@ -264,7 +265,7 @@ always @ ( posedge clk_sys ) begin
     end else begin
         // default
         z80_dswa  <= { sw0[7:3], sw0[2] | invincible_force, sw0[1:0] };
-        z80_dswb  <= { sw1[7], sw1[6] | fs_force_inv, sw1[5:0] };
+        z80_dswb  <= { sw1[7], sw1[6] | fs_force_inv | zw_force_inv, sw1[5:0] };
         system    <= { vbl, start2, start1, coin_b, coin_a, service, key_tilt, key_service };
     end
 end
@@ -2571,6 +2572,25 @@ zerowing_stage u_zerowing_stage(
     .subst_data    ( zw_subst_data            ),
     .in_game       ( zerowing_in_game         )
 );
+// Zero Wing Hitbox (Syl, 2026-12-30): Normal / Small /
+// Invincible in the old Invincibility slot. Small (status
+// bit 26, shared with Truxton/Fire Shark) halves the ship
+// window 16x10 -> 8x5 px at spawn, capsule pickup
+// compensated through port B; Invincible (status bit 20)
+// forces the DSWB bit 6 no-death DIP in a real game only.
+// See zerowing_hitbox.v.
+wire zw_hitbox_subst; wire [15:0] zw_hitbox_subst_data;
+wire zw_hitbox_b_req; wire [13:0] zw_hitbox_b_addr;
+wire [15:0] zw_hitbox_b_data; wire zw_hitbox_b_ack;
+zerowing_hitbox u_zerowing_hitbox(
+ .clk(clk_sys),.rst(reset),.en(pcb==pcb_zero_wing),.zw_1p(zw_1p),
+ .setting(truxton_small),.inv_setting(truxton_invincible),
+ .in_game(zerowing_in_game),.cpu_cen(clk_10M),
+ .ram_word_wr(ram_word_wr),.cpu_a(cpu_a[23:1]),.cpu_dout(cpu_dout),
+ .subst(zw_hitbox_subst),.subst_data(zw_hitbox_subst_data),
+ .force_inv(zw_force_inv),.b_req(zw_hitbox_b_req),
+ .b_addr(zw_hitbox_b_addr),.b_data(zw_hitbox_b_data),
+ .b_ack(zw_hitbox_b_ack));
 // Hellfire Start Stage / Start Loop (Syl, 2026-12-26): the
 // stage and loop words are substituted in the new-game
 // handler only; attract, continue and join are untouched,
@@ -2720,6 +2740,7 @@ wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
                           oz_subst ? oz_subst_data :
                           hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
+                          zw_hitbox_subst ? zw_hitbox_subst_data :
                           hitbox_subst ? hitbox_subst_data :
                           weapon_subst ? weapon_subst_data :
                           stage_subst ? start_area :
@@ -2792,7 +2813,14 @@ assign      hitbox_b_ack = hitbox_b_req && !stage_b_wr &&
                            !autobomb_ack && !fsab_ack && !vmab_ack &&
                            !oz_b_ack && !fs_b_req && !vm_b_ack &&
                            !dw_b_ack;
+assign      zw_hitbox_b_ack = zw_hitbox_b_req && !stage_b_wr &&
+                           stage_bseq == 3'd0 && !weapon_live_ack &&
+                           !autobomb_ack && !fsab_ack && !vmab_ack &&
+                           !oz_b_ack && !fs_b_req && !vm_b_ack &&
+                           !dw_b_ack && !hitbox_b_ack &&
+                           !fs_hitbox_b_ack;
 wire        port_b_wr   = stage_b_wr || weapon_live_ack || hitbox_b_ack || fs_hitbox_b_ack ||
+                          zw_hitbox_b_ack ||
                           autobomb_ack || fsab_ack || vmab_ack ||
                           oz_b_ack || fs_b_req || vm_b_ack || dw_b_ack;
 wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
@@ -2804,6 +2832,7 @@ wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
                           vm_b_ack ? vm_b_addr :
                           dw_b_ack ? dw_b_addr :
                           fs_hitbox_b_ack ? fs_hitbox_b_addr :
+                          zw_hitbox_b_ack ? zw_hitbox_b_addr :
                           hitbox_b_ack ? hitbox_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
@@ -2815,6 +2844,7 @@ wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
                           vm_b_ack ? vm_b_data :
                           dw_b_ack ? dw_b_data :
                           fs_hitbox_b_ack ? fs_hitbox_b_data :
+                          zw_hitbox_b_ack ? zw_hitbox_b_data :
                           hitbox_b_ack ? hitbox_b_data :
                           stage_b_data;
 
