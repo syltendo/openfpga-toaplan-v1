@@ -199,16 +199,29 @@ module channels
         channel_valid <= signals.latch_channels;
 
     /*
-     * Clamp output channels
+     * Clamp output channels.
+     *
+     * The 9-channel sum (19-bit accumulator, rhythm channels doubled)
+     * is scaled down by 2 before the 16-bit clamp, giving 2x (6 dB)
+     * of headroom: dense mixes -- Fire Shark coop music + SFX was
+     * audibly saturated -- no longer flat-clamp at +/-32767 in the
+     * accumulator domain. The downstream gain stage in
+     * toaplan_v1.sv compensates (doubled multiplier, Fire Shark
+     * slightly less), so unclipped loudness is unchanged there and
+     * reduced on Fire Shark. Lowering that gain alone could not
+     * undo this clamp, which sits before it.
      */
+    wire signed [CHANNEL_ACCUMULATOR_WIDTH-1:0] channel_acc_scaled =
+        self.channel_acc_pre_clamp >>> 1;
+
     always_ff @(posedge clk)
         if (signals.latch_channels) begin
-            if (self.channel_acc_pre_clamp > 2**(SAMPLE_WIDTH - 1) - 1)
+            if (channel_acc_scaled > 2**(SAMPLE_WIDTH - 1) - 1)
                 channel <= 2**(SAMPLE_WIDTH - 1) - 1;
-            else if (self.channel_acc_pre_clamp < -2**(SAMPLE_WIDTH - 1))
+            else if (channel_acc_scaled < -2**(SAMPLE_WIDTH - 1))
                 channel <= -2**(SAMPLE_WIDTH - 1);
             else
-                channel <= self.channel_acc_pre_clamp;
+                channel <= channel_acc_scaled;
         end
 
     dac_prep dac_prep (
