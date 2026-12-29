@@ -2614,6 +2614,25 @@ hellfire_stage u_hellfire_stage(
     .subst_data    ( hf_subst_data            ),
     .in_game       ( hellfire_in_game         )
 );
+// Hellfire Hitbox (Syl, 2026-12-29): Normal/Small/Invincible
+// replacing Invincibility, Small on status bit 26 and
+// Invincible on bit 20 like Truxton/Fire Shark. Small halves
+// the 24x12 ship window to 12x6 at the next life, capsule
+// pickup compensated; Invincible rewrites bit 6 of the
+// boot-cached DSWB word through port B in a real game only,
+// since Hellfire never re-reads the DIP port. See
+// hellfire_hitbox.v.
+wire hf_hitbox_subst; wire [15:0] hf_hitbox_subst_data;
+wire hf_hitbox_b_req; wire [13:0] hf_hitbox_b_addr;
+wire [15:0] hf_hitbox_b_data; wire hf_hitbox_b_ack;
+hellfire_hitbox u_hellfire_hitbox(
+ .clk(clk_sys),.rst(reset),.en(pcb==pcb_hellfire),.is_1p(hf_1p),
+ .setting(truxton_small),.inv_setting(truxton_invincible),
+ .in_game(hellfire_in_game),.cpu_cen(clk_10M),
+ .ram_word_wr(ram_word_wr),.cpu_a(cpu_a[23:1]),.cpu_dout(cpu_dout),
+ .subst(hf_hitbox_subst),.subst_data(hf_hitbox_subst_data),
+ .b_req(hf_hitbox_b_req),.b_addr(hf_hitbox_b_addr),
+ .b_data(hf_hitbox_b_data),.b_ack(hf_hitbox_b_ack));
 // Out Zone Start Stage / Start Loop (Syl, 2026-12-26):
 // checkpoint/stage/loop/music are seeded through RAM port
 // B on the start handler's state write (no debug word to
@@ -2738,6 +2757,7 @@ wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
                           dw_subst ? dw_subst_data :
                           fs_subst ? fs_subst_data :
                           oz_subst ? oz_subst_data :
+                          hf_hitbox_subst ? hf_hitbox_subst_data :
                           hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
                           zw_hitbox_subst ? zw_hitbox_subst_data :
@@ -2819,8 +2839,17 @@ assign      zw_hitbox_b_ack = zw_hitbox_b_req && !stage_b_wr &&
                            !oz_b_ack && !fs_b_req && !vm_b_ack &&
                            !dw_b_ack && !hitbox_b_ack &&
                            !fs_hitbox_b_ack;
+// Hellfire's invincible cache rewrite shares port B at the
+// lowest priority; it only ever runs on pcb 3 and the request
+// is held until granted.
+assign      hf_hitbox_b_ack = hf_hitbox_b_req && !stage_b_wr &&
+                           stage_bseq == 3'd0 && !weapon_live_ack &&
+                           !autobomb_ack && !fsab_ack && !vmab_ack &&
+                           !oz_b_ack && !fs_b_req && !vm_b_ack &&
+                           !dw_b_ack && !hitbox_b_ack &&
+                           !fs_hitbox_b_ack && !zw_hitbox_b_ack;
 wire        port_b_wr   = stage_b_wr || weapon_live_ack || hitbox_b_ack || fs_hitbox_b_ack ||
-                          zw_hitbox_b_ack ||
+                          zw_hitbox_b_ack || hf_hitbox_b_ack ||
                           autobomb_ack || fsab_ack || vmab_ack ||
                           oz_b_ack || fs_b_req || vm_b_ack || dw_b_ack;
 wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
@@ -2834,6 +2863,7 @@ wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
                           fs_hitbox_b_ack ? fs_hitbox_b_addr :
                           zw_hitbox_b_ack ? zw_hitbox_b_addr :
                           hitbox_b_ack ? hitbox_b_addr :
+                          hf_hitbox_b_ack ? hf_hitbox_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
                           fsab_ack ? fsab_data :
@@ -2846,6 +2876,7 @@ wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
                           fs_hitbox_b_ack ? fs_hitbox_b_data :
                           zw_hitbox_b_ack ? zw_hitbox_b_data :
                           hitbox_b_ack ? hitbox_b_data :
+                          hf_hitbox_b_ack ? hf_hitbox_b_data :
                           stage_b_data;
 
 // main 68k ram low

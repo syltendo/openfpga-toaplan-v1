@@ -182,7 +182,11 @@ toaplan_v1 u_core
     .truxton_invincible(1'b0),
     .truxton_in_game(),
     .truxton_weapon(2'd0),
+`ifdef AUTOBOMB
+    .truxton_autobomb(1'b1),
+`else
     .truxton_autobomb(1'b0),
+`endif
     .truxton_small(1'b0),
 `ifdef FLIP_FORCE_DEF
     .flip_force(1'b1),
@@ -251,6 +255,39 @@ toaplan_v1 u_core
     .sdram_valid(sdram_valid),
     .sdram_q(sdram_q)
 );
+
+`ifdef OZ_TRACE
+// Out Zone Auto Bomb diagnosis (2026-12-30): log every CPU
+// write to the player headers / stock / timer / input-edge
+// words and the bomb flag, with the module's shadow state.
+reg [15:0] oz_frames = 16'd0;
+reg oz_vbl_z = 1'b0;
+always @(posedge clk_sys) begin
+    oz_vbl_z <= u_core.vbl;
+    if (u_core.vbl && !oz_vbl_z)
+        oz_frames <= oz_frames + 16'd1;
+    if (u_core.clk_10M && u_core.ram_cs && !u_core.cpu_rw &&
+        (u_core.cpu_a[23:1] == 23'h120f1d ||
+         u_core.cpu_a[23:1] == 23'h120f5d ||
+         u_core.cpu_a[23:1] == 23'h120f1e ||
+         u_core.cpu_a[23:1] == 23'h120f2b ||
+         u_core.cpu_a[23:1] == 23'h120f30 ||
+         u_core.cpu_a[23:1] == 23'h120613 ||
+         u_core.cpu_a[23:1] == 23'h1205fc))
+        $display("OZ f=%0d a=%06x d=%04x uds=%b lds=%b in_game=%b subst=%b sd=%04x hdr0=%02x w02=%04x stock=%04x timer=%04x grace=%0d pend=%b bombflag=%b",
+                 oz_frames, u_core.cpu_a, u_core.cpu_dout,
+                 !u_core.cpu_uds_n, !u_core.cpu_lds_n,
+                 u_core.outzone_in_game, u_core.ozab_subst,
+                 u_core.ozab_subst_data,
+                 u_core.u_outzone_autobomb.hdr[0],
+                 u_core.u_outzone_autobomb.w02[0],
+                 u_core.u_outzone_autobomb.stock[0],
+                 u_core.u_outzone_autobomb.timer[0],
+                 u_core.u_outzone_autobomb.grace[0],
+                 u_core.u_outzone_autobomb.pending[0],
+                 u_core.u_outzone_autobomb.bombflag);
+end
+`endif
 
 endmodule
 

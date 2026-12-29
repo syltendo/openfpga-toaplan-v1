@@ -33,7 +33,7 @@ import zipfile
 PLATFORM = "toaplan1"
 CORE = "syltendo.Toaplan V1"
 VERSION = "0.2.0"
-DATE = "2026-12-27"
+DATE = "2026-12-30"
 
 
 def dumps(obj):
@@ -148,6 +148,28 @@ def weapons(smart=False):
             "enabled": True, "persist": True,
             "address": "0xfb000000",
             "mask": hex((~((1 << 13) | (1 << 25))) & 0xFFFFFFFF),
+            "defaultval": 0, "value": 0,
+            "options": [{"name": n, "value": hex(v)}
+                        for n, v in opts]}
+
+
+def two_p_controls():
+    """2P Controls (Syl hardware, 2026-12-29, Rally Bike):
+    Shared (default) / Dual, persistent status bit 27.
+    Rally Bike is alternating two-player and the program
+    ORs both player ports in Upright, so both docked pads
+    drove each player; the core gates the inactive pad by
+    the snooped turn bit (hdl/rallybike_2p.v) instead of
+    Cocktail, which would flip the picture on player 2's
+    turn. Shared gates pad 2 always (handheld / pad 1
+    controls both turns), Dual lets each pad drive only
+    its own player. Coin/Start always pass, Service Mode
+    bypasses the gate, changing it applies live."""
+    opts = [("Shared", 0), ("Dual", 1 << 27)]
+    return {"name": "2P Controls", "id": 27, "type": "list",
+            "enabled": True, "persist": True,
+            "address": "0xfb000000",
+            "mask": hex((~(1 << 27)) & 0xFFFFFFFF),
             "defaultval": 0, "value": 0,
             "options": [{"name": n, "value": hex(v)}
                         for n, v in opts]}
@@ -469,6 +491,22 @@ def validate_interact_preset(preset, expected_order, composed,
                 or bomb["value_off"] != 0 or not bomb["persist"]):
             sys.exit("Auto Bomb must be a persistent "
                      "status-bit-25 check, Off by default")
+    # 2P Controls (Syl hardware, 2026-12-29, Rally Bike):
+    # Shared default then Dual, persistent status bit 27,
+    # never plain "Controls" (PocketOS section name).
+    if "2P Controls" in by_name:
+        c = by_name["2P Controls"]
+        if ([o["name"] for o in c["options"]] !=
+                ["Shared", "Dual"] or
+                c["id"] != 27 or c["address"] != "0xfb000000" or
+                c["defaultval"] != 0 or c["value"] != 0 or
+                not c["persist"] or
+                int(c["mask"], 16) != (~(1 << 27)) & 0xFFFFFFFF or
+                [int(o["value"], 16) for o in c["options"]] !=
+                [0, 1 << 27]):
+            sys.exit("2P Controls must be the persistent "
+                     "id-27 Shared/Dual status list, "
+                     "Shared default")
     # Menu order Syl approved 2026-12-24: gameplay first, Region
     # right after Demo Sounds, display group lower, service
     # entries last. Variable ids are unchanged per game so saved
@@ -553,6 +591,18 @@ def validate_interact_preset(preset, expected_order, composed,
             or not turbo["persist"]):
         sys.exit("Turbo Shot must be a persistent status-bit-13 "
                  "check, Off by default")
+    # Fire Shark Region Notice (Syl, 2026-12-30): Off by
+    # default on every version that carries it (main,
+    # Same! 2P, Korea easier/harder; Same! 1P has none),
+    # persistent id 8, still switchable back On.
+    if "Region Notice" in by_name:
+        notice = by_name["Region Notice"]
+        if (notice["id"] != 8 or not notice["persist"]
+                or notice["address"] != "0xfa000000"
+                or notice["defaultval"] != 0
+                or notice["value"] != 0):
+            sys.exit("Region Notice must be the persistent "
+                     "id-8 check, Off by default")
     # Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
     # status-bit-19 check, Off by default (original red kill
     # flash). Only the two Zero Wing presets carry it; on the
@@ -650,7 +700,7 @@ def validate_interact_preset(preset, expected_order, composed,
         sys.exit("Truxton Invincibility is merged into Hitbox")
     hit = by_name.get("Hitbox")
     if hit is not None:
-        if (hit["id"] not in (20, 12) or hit["type"] != "list"
+        if (hit["id"] not in (20, 12, 6) or hit["type"] != "list"
                 or hit["address"] != "0xfb000000"
                 or not hit["persist"] or hit["defaultval"] != 0
                 or hit["value"] != 0
@@ -662,7 +712,8 @@ def validate_interact_preset(preset, expected_order, composed,
                 (~((1 << 20) | (1 << 26))) & 0xFFFFFFFF):
             sys.exit("Hitbox must be the persistent "
                      "Normal/Small/Invincible list, id 20 "
-                     "(Truxton) or 12 (Fire Shark), "
+                     "(Truxton), 12 (Fire Shark) or 6 "
+                     (Hellfire/Zero Wing), "
                      "Normal by default")
     # Truxton Weapon (Syl, 2026-12-26): non-persistent status
     # bits 22:21 list, Original by default (core touches
@@ -1014,6 +1065,25 @@ def hellfire_preset(variant="main"):
         # are in question -- flagged for Syl's hardware check.
         # Displayed descending (Syl, 2026-12-27), values kept:
         # 5=0x3000, 3=0, 2=0x2000, 1=0x1000.
+        # Hitbox (Syl, 2026-12-29): Normal / Small /
+        # Invincible in the old Invincibility slot, id 6
+        # kept so a saved Invincibility migrates to
+        # Invincible at install. Small is status bit 26 and
+        # halves the ship window (24x12 -> 12x6) from the
+        # next life, capsule pickup compensated; Invincible
+        # is status bit 20 and rewrites bit 6 of the
+        # boot-cached DSWB word in a real game only, since
+        # Hellfire never re-reads the DIP port
+        # (hellfire_hitbox). The DIP bit itself is covered
+        # by the Service Mode mask below, forced 0.
+        {"name": "Hitbox", "id": 6, "type": "list",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~((1 << 20) | (1 << 26))) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 0,
+         "options": [{"name": "Normal", "value": hex(0)},
+                     {"name": "Small", "value": hex(1 << 26)},
+                     {"name": "Invincible",
+                      "value": hex(1 << 20)}]},
         dip("Lives", 5, 0x3000, [("5", 0x3000), ("3 (default)", 0x0000),
                                  ("2", 0x2000), ("1", 0x1000)], 1),
         # "Extend" in the upstream MRA; Bonus Life for menu
@@ -1025,10 +1095,6 @@ def hellfire_preset(variant="main"):
         # 1P set only: Allow Continue (DSWB bit 15, Yes default).
         *([check("Allow Continue", 12, 15, 0, True)]
           if variant == "1p" else []),
-        # "No Hit" on the DIP sheet / upstream MRA, Invulnerability
-        # in MAME: same DSWB bit 14 debug switch as every other
-        # game, uniform label Invincibility (Syl, 2026-12-25).
-        check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP jumper bits 16 and 17 (values 0 Japan,
         # 1 USA, 2/3 Europe, per MAME); the mask covers the
@@ -1043,15 +1109,17 @@ def hellfire_preset(variant="main"):
         # 0 in both states; Flip Screen removed 2026-12-28,
         # coverage transferred here) and the coin bits 7:4
         # (forced factory A 1/B 2, 0 in both states; Coinage
-        # A/B removed 2026-12-28). On the main set it also
+        # A/B removed 2026-12-28) and DSWB bit 14 (the
+        # Invincibility DIP, folded into Hitbox 2026-12-29,
+        # forced 0 in both states). On the main set it also
         # covers the unused DSWA bit 0 and DSWB bit 15, forced
         # 0 in both states. On the 1P set bit 15 is Allow
         # Continue and bit 0 is Cabinet, forced Upright (1 in
         # both states; Cabinet removed 2026-12-27).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x00F7 if variant == "1p"
-                        else 0x80F7)) & 0xFFFFFFFF),
+         "mask": hex((~(0x40F7 if variant == "1p"
+                        else 0xC0F7)) & 0xFFFFFFFF),
          "defaultval": 0,
          "value": 5 if variant == "1p" else 4,
          "value_off": 1 if variant == "1p" else 0},
@@ -1062,8 +1130,8 @@ def hellfire_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Difficulty", "Turbo Shot",
-             "Start Stage", "Start Loop", "Lives", "Bonus Life",
-             "Allow Continue", "Invincibility", "Demo Sounds",
+             "Start Stage", "Start Loop", "Hitbox", "Lives",
+             "Bonus Life", "Allow Continue", "Demo Sounds",
              "Region", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
@@ -1071,8 +1139,8 @@ def hellfire_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Difficulty", "Turbo Shot",
-             "Start Stage", "Start Loop", "Lives", "Bonus Life",
-             "Invincibility", "Demo Sounds", "Region",
+             "Start Stage", "Start Loop", "Hitbox", "Lives",
+             "Bonus Life", "Demo Sounds", "Region",
              "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
             rotate_default=None)  # horizontal: no Rotate entry
@@ -1157,6 +1225,25 @@ def zerowing_preset(variant="main"):
                      "6 Barricade Zone", "7 Bellon",
                      "8 Gerbarra"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
+        # Hitbox (Syl, 2026-12-30): Normal / Small /
+        # Invincible in the old Invincibility slot, id 6
+        # kept so a saved Invincibility migrates to
+        # Invincible at install. Invincible forces the
+        # DSWB bit 14 no-death DIP in a real game only
+        # (zerowing_hitbox); Small is status bit 26 and
+        # halves the ship window 16x10 -> 8x5 px from the
+        # next life, capsule pickup compensated. The DIP
+        # bit itself is covered by the Service Mode mask
+        # below, forced 0. Comfort block after Start
+        # Stage/Loop, before Lives, as in Truxton/Fire Shark.
+        {"name": "Hitbox", "id": 6, "type": "list",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~((1 << 20) | (1 << 26))) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 0,
+         "options": [{"name": "Normal", "value": hex(0)},
+                     {"name": "Small", "value": hex(1 << 26)},
+                     {"name": "Invincible",
+                      "value": hex(1 << 20)}]},
         dip("Lives", 5, 0x3000, [("5", 0x1000), ("4", 0x2000),
                                  ("3 (default)", 0x0000), ("2", 0x3000)], 2),
         # "Extend" in the upstream MRA; Bonus Life for menu
@@ -1168,10 +1255,6 @@ def zerowing_preset(variant="main"):
         # 1P set only: Allow Continue (DSWB bit 15, Yes default).
         *([check("Allow Continue", 12, 15, 0, True)]
           if variant == "1p" else []),
-        # "No Death Mode" in the upstream MRA, Invulnerability in
-        # MAME: same DSWB bit 14 debug switch, uniform label
-        # Invincibility (Syl, 2026-12-25).
-        check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits are forced to 0 instead of leaking 1.
@@ -1186,15 +1269,17 @@ def zerowing_preset(variant="main"):
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
         # MRA); the mask also covers Flip bit 1 (forced normal,
         # 0 in both states; Flip Screen removed 2026-12-28,
-        # coverage transferred here). On the main set it also
+        # coverage transferred here) and the Invincibility DIP
+        # bit 14, forced 0 (Hitbox Invincible forces it in a
+        # real game only, 2026-12-30). On the main set it also
         # covers the unused DSWA bit 0 and DSWB bit 15, forced
         # 0 in both states. On the 1P set bit 15 is Allow
         # Continue and bit 0 is Cabinet, forced Upright (1 in
         # both states; Cabinet removed 2026-12-27).
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x0007 if variant == "1p"
-                        else 0x8007)) & 0xFFFFFFFF),
+         "mask": hex((~(0x4007 if variant == "1p"
+                        else 0xC007)) & 0xFFFFFFFF),
          "defaultval": 0,
          "value": 5 if variant == "1p" else 4,
          "value_off": 1 if variant == "1p" else 0},
@@ -1206,9 +1291,8 @@ def zerowing_preset(variant="main"):
             preset,
             ["Coinage", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Start Stage", "Start Loop",
-             "Lives", "Bonus Life", "Allow Continue",
-             "Invincibility", "Demo Sounds", "Region",
-             "Service Mode"],
+             "Hitbox", "Lives", "Bonus Life", "Allow Continue",
+             "Demo Sounds", "Region", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
     else:
@@ -1216,7 +1300,7 @@ def zerowing_preset(variant="main"):
             preset,
             ["Coinage", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Start Stage", "Start Loop",
-             "Lives", "Bonus Life", "Invincibility",
+             "Hitbox", "Lives", "Bonus Life",
              "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
             rotate_default=None)
@@ -1354,19 +1438,22 @@ def fireshark_preset(variant="main"):
             # Region Notice is inverted (bit 16 = 0 shows it).
             # The APF key is value_off, not valueoff: with the
             # wrong key PocketOS used 0 for both states and the
-            # toggle stayed ON (Syl, 2026-12-24).
-            check("Region Notice", 8, 16, 0, True),
+            # toggle stayed ON (Syl, 2026-12-24). Off by
+            # default (Syl, 2026-12-30): no region warning
+            # screen unless the player turns it back On.
+            check("Region Notice", 8, 16, 0, False),
         ]
     elif variant == "territory":
         # Same 2P / Korea sets: no Region jumper; Region
         # Notice is TJUMP bits 16,17 (0 = show, 3 = hide in
-        # MAME). Mask covers the whole TJUMP byte.
+        # MAME). Mask covers the whole TJUMP byte. Off by
+        # default like the main set (Syl, 2026-12-30).
         region_vars = [
             {"name": "Region Notice", "id": 8, "type": "check",
              "enabled": True, "persist": True,
              "address": "0xfa000000",
              "mask": hex((~0xFF0000) & 0xFFFFFFFF),
-             "defaultval": 1, "value": 0, "value_off": 0x30000},
+             "defaultval": 0, "value": 0, "value_off": 0x30000},
         ]
     elif variant == "cabinet":
         # Same 1P set: Cabinet is DSWA bit 0, forced Upright
@@ -1477,10 +1564,13 @@ def fireshark_preset(variant="main"):
             "Demo Sounds"]
     tail = ["Orientation", "Service Mode"]
     orders = {
+        # Composed defaults carry Region Notice Off
+        # (Syl, 2026-12-30): main TJUMP 0x03 (Europe +
+        # notice hidden), territory TJUMP 0x03 (hidden).
         "main": (base + ["Region", "Region Notice"] + tail,
-                 0x020000),
+                 0x030000),
         "territory": (base + ["Region Notice"] + tail,
-                      0x000000),
+                      0x030000),
         "cabinet": (base + tail, 0x000001),
     }
     order, composed = orders[variant]
@@ -1560,8 +1650,11 @@ def rallybike_preset():
     # MOD 0x8075, Rotate screen ON, and no Turbo Shot
     # (button 0 is Accelerator; the top also gates turbo off
     # for pcb 7). Table Type DSWA bit 0 is forced Upright
-    # (no Cabinet setting since 2026-12-27; both players
-    # share one controller, turn-based). Region is
+    # (no Cabinet setting since 2026-12-27). Alternating
+    # two-player: the program ORs both ports in Upright,
+    # so 2P Controls Shared/Dual (status bit 27, Syl
+    # hardware 2026-12-29) gates the inactive pad in the
+    # core instead of Cocktail flip. Region is
     # DSWB bits 12,13; DSWB bits 10,11 and the whole TJUMP byte
     # are unused and covered by the Region mask. Defaults
     # follow the upstream MRA (DSWA=01, DSWB=00). The two USA
@@ -1580,6 +1673,7 @@ def rallybike_preset():
             [("Japan", 0x0000), ("USA (Taito America)", 0x1000),
              ("Europe", 0x2000), ("USA (Romstar)", 0x3000)], 0),
         orientation(),
+        two_p_controls(),
         # Service Mode mask also covers Flip bit 1 (forced 0),
         # Cabinet bit 0 (forced Upright, 1 in both states,
         # transferred from the removed Cabinet entry) and the
@@ -1596,7 +1690,7 @@ def rallybike_preset():
         preset,
         ["Difficulty", "Allow Continue",
          "DIP Display", "Demo Sounds", "Region",
-         "Orientation", "Service Mode"],
+         "Orientation", "2P Controls", "Service Mode"],
         0x000001,  # DSWA=01 (Upright) DSWB=00 TJUMP=00
         turbo=False, merged_orientation=True)
     return preset
@@ -1755,7 +1849,7 @@ MRA_OUTZONEH = (MRA_OUTZONE
 # upstream ids flatten MAME's region-conditional coinage into
 # 7/8 entries for a 2-bit switch, which no MRA reader can show.
 MRA_HELLFIRE = """<misterromdescription>
-    <name>Hellfire (2P, Instant respawn)</name>
+    <name>Hellfire (2P)</name>
     <setname>hellfire</setname>
     <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
@@ -1826,7 +1920,7 @@ MRA_HELLFIRE = """<misterromdescription>
 # set's correction. Rotation is Horizontal (the main set's
 # MRA still says Vertical (CCW), a metadata leftover).
 MRA_HELLFIRE1 = (MRA_HELLFIRE
-    .replace("<name>Hellfire (2P, Instant respawn)</name>",
+    .replace("<name>Hellfire (2P)</name>",
              "<name>Hellfire (1P, Checkpoints)</name>")
     .replace("<setname>hellfire</setname>",
              "<setname>hellfire1</setname>")
@@ -1855,7 +1949,7 @@ MRA_HELLFIRE1 = (MRA_HELLFIRE
 # does not expose (it also ORs into both Start bits in the game
 # logic, pcb 0 branch of toaplan_v1.sv).
 MRA_ZEROWING = """<misterromdescription>
-    <name>Zero Wing (2P, Instant respawn)</name>
+    <name>Zero Wing (2P)</name>
     <setname>zerowing</setname>
     <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
@@ -1879,7 +1973,7 @@ MRA_ZEROWING = """<misterromdescription>
         <dip name="Region" bits="17" ids="USA,Europe"/>
     </switches>
 
-    <buttons names="Shot,Shield,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Beam/Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
 
     <rom index="1">
         <part>00</part>
@@ -1928,7 +2022,7 @@ MRA_ZEROWING = """<misterromdescription>
 # does not use); only the program pair and the Cabinet / Allow
 # Continue / Region switches differ. Region defaults to Japan.
 MRA_ZEROWING1 = (MRA_ZEROWING
-    .replace("<name>Zero Wing (2P, Instant respawn)</name>",
+    .replace("<name>Zero Wing (2P)</name>",
              "<name>Zero Wing (1P, Checkpoints)</name>")
     .replace("<setname>zerowing</setname>",
              "<setname>zerowing1</setname>")
@@ -1956,7 +2050,7 @@ MRA_ZEROWING1 = (MRA_ZEROWING
 # offset 0x280000, past the gfx2 FF pad, so the assembled ROM is
 # 0x288000 bytes.
 MRA_FIRESHARK = """<misterromdescription>
-    <name>Fire Shark (2P, Instant respawn)</name>
+    <name>Fire Shark (2P)</name>
     <setname>fireshrk</setname>
     <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
@@ -1967,7 +2061,7 @@ MRA_FIRESHARK = """<misterromdescription>
     <rotation>Vertical (CCW)</rotation>
     <region>World</region>
 
-    <switches default="00,00,02,00,00,00,00,00">
+    <switches default="00,00,03,00,00,00,00,00">
         <dip name="Screen Rotation" bits="1" ids="Off,On"/>
         <dip name="Test Mode" bits="2" ids="Off,On"/>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
@@ -2039,7 +2133,7 @@ def fireshark_mra(name, setname, region, players, variant,
     """
     switches = {
         "territory": (
-            "00,00,00,00,00,00,00,00",
+            "00,00,03,00,00,00,00,00",
             '<dip name="Region Notice" bits="16,17" '
             'ids="Yes,Yes,Yes,No"/>'),
         "cabinet": (
@@ -2450,10 +2544,10 @@ INPUT = {
 
 # The core input.json above is shared by every game (Shot/Bomb);
 # the per-instance Input preset carries Hellfire's and Zero
-# Wing's second button names, Shot Direction and Shield on A,
+# Wing's second button names, Shot Direction and Beam/Bomb on A,
 # with the same physical mapping (button map 0xF5FF01 in every
 # instance: Shot on B, second button on A, Pause on R). Turbo Shot pulses
-# Shot only, never Direction or Shield.
+# Shot only, never Direction or Beam/Bomb.
 INPUT_RALLYBIKE = {
     "input": {
         "magic": "APF_VER_1",
@@ -2494,7 +2588,7 @@ INPUT_ZEROWING = {
             "type": "default",
             "mappings": [
                 {"id": 0, "name": "Shot", "key": "pad_btn_b"},
-                {"id": 1, "name": "Shield", "key": "pad_btn_a"},
+                {"id": 1, "name": "Beam/Bomb", "key": "pad_btn_a"},
                 {"id": 2, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 3, "name": "Start", "key": "pad_btn_start"},
                 {"id": 4, "name": "Pause", "key": "pad_trig_r"},
@@ -2547,11 +2641,11 @@ def check_input_mappings():
     # Turbo Shot pulses joystick bit 4 only (truxton_turbo_gate,
     # sim/tb_turbo_gate.v): bit 4 is input id 0 and must stay
     # Shot on B in every game, with the second button (Bomb,
-    # Shot Direction, Shield, Jump) on id 1 / A, never pulsed
+    # Shot Direction, Beam/Bomb, Jump) on id 1 / A, never pulsed
     # (Syl, 2026-12-25). Demon's World Rapid Shot stays on X.
     for inp, second in ((INPUT, "Bomb"),
                         (INPUT_HELLFIRE, "Shot Direction"),
-                        (INPUT_ZEROWING, "Shield"),
+                        (INPUT_ZEROWING, "Beam/Bomb"),
                         (INPUT_VIMANA, "Bomb"),
                         (INPUT_DEMONSWORLD, "Jump")):
         maps = inp["input"]["controllers"][0]["mappings"]
@@ -2677,7 +2771,7 @@ def main():
                 # World 0x8080 (pcb in bits 7:4).
                 {"address": "0xf9000000", "data": mod},
                 # Button map: Shot on B, second button on A
-                # (Bomb, Shot Direction in Hellfire, Shield
+                # (Bomb, Shot Direction in Hellfire, Beam/Bomb
                 # in Zero Wing, Jump in Demon's World, which
                 # adds Rapid Shot on X via 0x5FF201).
                 {"address": "0xfc000000", "data": button_map},
@@ -2697,11 +2791,11 @@ def main():
          truxton_preset, INPUT, ""),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
          outzone_preset, INPUT, ""),
-        ("Hellfire (2P, Instant respawn)", "hellfire.rom", "0x8030", MRA_HELLFIRE,
+        ("Hellfire (2P)", "hellfire.rom", "0x8030", MRA_HELLFIRE,
          hellfire_preset, INPUT_HELLFIRE, ""),
-        ("Fire Shark (2P, Instant respawn)", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
+        ("Fire Shark (2P)", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
          fireshark_preset, INPUT, ""),
-        ("Zero Wing (2P, Instant respawn)", "zerowing.rom", "0x8000", MRA_ZEROWING,
+        ("Zero Wing (2P)", "zerowing.rom", "0x8000", MRA_ZEROWING,
          zerowing_preset, INPUT_ZEROWING, ""),
         # Zero Wing (1P, Checkpoints) alternative (Syl, 2026-12-25):
         # same MOD 0x8000, mirrored presets under
@@ -2885,7 +2979,7 @@ def main():
         if name.endswith(".mra"):
             ET.fromstring(blob)  # validate
     hellfire_mra = ET.fromstring(
-        files[f"Assets/{PLATFORM}/{CORE}/Hellfire (2P, Instant respawn).mra"])
+        files[f"Assets/{PLATFORM}/{CORE}/Hellfire (2P).mra"])
     hellfire_region = hellfire_mra.find(
         "./switches/dip[@name='Region']")
     if hellfire_region is None or \

@@ -51,8 +51,14 @@ module outzone_autobomb #(parameter [7:0] GRACE_FRAMES = 8'd75)(
    if(cpu_cen&&cpu_a==23'h120f6b) begin if(ram_wr_uds)stock[1][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)stock[1][7:0]<=cpu_dout[7:0];end
    if(cpu_cen&&cpu_a==23'h120f30) begin if(ram_wr_uds)timer[0][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)timer[0][7:0]<=cpu_dout[7:0];end
    if(cpu_cen&&cpu_a==23'h120f70) begin if(ram_wr_uds)timer[1][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)timer[1][7:0]<=cpu_dout[7:0];end
-   if(cpu_cen&&cpu_a==23'h120f4d) fallhi[0]<=cpu_dout; if(cpu_cen&&cpu_a==23'h120f4e) falllo[0]<=cpu_dout;
-   if(cpu_cen&&cpu_a==23'h120f8d) fallhi[1]<=cpu_dout; if(cpu_cen&&cpu_a==23'h120f8e) falllo[1]<=cpu_dout;
+   // Fall shadows follow writes only, byte lane by byte lane.
+   // The player handler reads this long every frame; sampling
+   // cpu_dout on those read cycles poisoned the shadow with a
+   // nonzero bus value and blocked every contact save.
+   if(cpu_cen&&cpu_a==23'h120f4d) begin if(ram_wr_uds)fallhi[0][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)fallhi[0][7:0]<=cpu_dout[7:0];end
+   if(cpu_cen&&cpu_a==23'h120f4e) begin if(ram_wr_uds)falllo[0][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)falllo[0][7:0]<=cpu_dout[7:0];end
+   if(cpu_cen&&cpu_a==23'h120f8d) begin if(ram_wr_uds)fallhi[1][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)fallhi[1][7:0]<=cpu_dout[7:0];end
+   if(cpu_cen&&cpu_a==23'h120f8e) begin if(ram_wr_uds)falllo[1][15:8]<=cpu_dout[15:8]; if(ram_wr_lds)falllo[1][7:0]<=cpu_dout[7:0];end
    if(cpu_cen&&ram_wr_uds&&cpu_a==23'h1205fc) bombflag<=cpu_dout[13:12];
    if(!setting||!in_game) begin
     for(i=0;i<2;i=i+1) begin grace[i]<=0;pending[i]<=0;timeout[i]<=0;end

@@ -28,6 +28,11 @@ module tb_autobomb_games;
   @(negedge clk);cpu_a=23'h060b6d;cpu_dout=16'hc000;uds=1;#1;chk(!fs_sub,"fs invincible");@(negedge clk);uds=0;invincible=0;
   // Out Zone P1 stock/header/timer0, hit bit5 => a000? active+hit=1010= a0
   wr(23'h120f2b,3,1,1);wr(23'h120f1d,16'h8000,1,1);wr(23'h120f30,0,1,1);wr(23'h120f1e,0,1,1);
+  // The player handler reads the fall long at +$60 every frame
+  // (ROM 0x352a). Those are read cycles: neither RAM write strobe
+  // is active, so cpu_dout must not poison the fall shadow and
+  // block every later contact save.
+  wr(23'h120f4d,16'hffff,0,0);wr(23'h120f4e,16'hffff,0,0);
   @(negedge clk);cpu_a=23'h120f1d;cpu_dout=16'ha000;uds=1;cpu_cen=0;#1;chk(oz_sub&&oz_sd[15:8]==8'h80,"oz level subst");cpu_cen=1;@(posedge clk);@(negedge clk);uds=0;cpu_cen=0;
   // input injection substitution
   @(negedge clk);cpu_a=23'h120613;cpu_dout=16'h0010;uds=1;lds=1;#1;chk(oz_sub&&oz_sd==16'h0030,"oz input inject");@(negedge clk);uds=0;lds=0;
@@ -37,6 +42,14 @@ module tb_autobomb_games;
   // shield/timer guards: expire grace, timer nonzero
   frame;frame;frame;frame;wr(23'h1205fc,0,1,1);wr(23'h120f30,16'h40,1,1);
   @(negedge clk);cpu_a=23'h120f1d;cpu_dout=16'ha000;uds=1;#1;chk(!oz_sub,"oz timer guard");@(negedge clk);uds=0;
+  // A real nonzero fall-long write still excludes the save;
+  // clearing it (and then reading it) restores contact saves.
+  wr(23'h120f30,0,1,1);wr(23'h120f4d,16'h0001,1,1);
+  @(negedge clk);cpu_a=23'h120f1d;cpu_dout=16'ha000;uds=1;#1;chk(!oz_sub,"oz fall guard");@(negedge clk);uds=0;
+  wr(23'h120f4d,0,1,1);wr(23'h120f4d,16'hffff,0,0);wr(23'h120f4e,16'hffff,0,0);
+  @(negedge clk);cpu_a=23'h120f1d;cpu_dout=16'ha000;uds=1;cpu_cen=0;#1;chk(oz_sub&&oz_sd[15:8]==8'h80,"oz save after fall clear");cpu_cen=1;@(posedge clk);@(negedge clk);uds=0;cpu_cen=0;
+  @(negedge clk);cpu_a=23'h120613;cpu_dout=0;uds=1;lds=1;#1;chk(oz_sub&&oz_sd==16'h0020,"oz inject after fall clear");@(negedge clk);uds=0;lds=0;
+  wr(23'h1205fc,16'h1000,1,1);wr(23'h1205fc,0,1,1);
   // Vimana flags spawn done, stock, header
   wr(23'h24000e,16'h0020,1,1);wr(23'h2401e6,3,1,1);wr(23'h2401fa,16'h8000,1,1);
   @(negedge clk);cpu_a=23'h2401fa;cpu_dout=16'hc000;uds=1;cpu_cen=0;#1;chk(vm_sub&&vm_sd[15:8]==8'h80,"vm level subst");cpu_cen=1;@(posedge clk);@(negedge clk);uds=0;cpu_cen=0;
