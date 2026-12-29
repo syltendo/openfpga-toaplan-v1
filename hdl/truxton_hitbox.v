@@ -18,7 +18,11 @@
 //    0264/031c/0280/0280: 10x11 pixels, same centre, the slight
 //    vertical asymmetry scaled proportionally. The copy is
 //    recognised by its opening writes (+0=0, +2=6100, +4=4400,
-//    +6=3c00) so a mid-life toggle never shrinks the current
+//    +6=3c00) as consecutive writes to the player struct --
+//    writes elsewhere are ignored, so a VBlank interrupt
+//    splitting the copy (multi-phase) cannot disarm it, and
+//    a partial sequence expires after ~15 ms -- so a
+//    mid-life toggle never shrinks the current
 //    life: Small applies at the next respawn or game, exactly
 //    like Gradius. Attract (demo flag set, in_game low) keeps
 //    the stock window.
@@ -79,6 +83,9 @@ module truxton_hitbox(
 
     reg [2:0] copy_seq;   // template opening recognition
     reg       tpl_pre;
+    reg [19:0] tpl_age;   // ~15 ms at clk_sys 70 MHz
+    wire in_struct = cpu_a >= 23'h040c10 &&
+                     cpu_a <= 23'h040c2f;
     reg       active_small;
     reg       in_game_z;
     reg [5:0] seq_idx;    // 0..31 capsule writes, 32 = idle
@@ -129,15 +136,29 @@ module truxton_hitbox(
         if (rst || !en) begin
             copy_seq     <= 3'd0;
             tpl_pre      <= 1'b0;
+            tpl_age      <= 20'd0;
             active_small <= 1'b0;
             seq_idx      <= 6'd32;
             seq_small    <= 1'b0;
             b_req        <= 1'b0;
         end else begin
             // Template copy recognition: the four opening
-            // writes in order arm the extent substitution;
-            // any other RAM word write disarms.
-            if (wr_pulse) begin
+            // writes in order, consecutive on the struct,
+            // arm the extent substitution; writes elsewhere
+            // (interrupt between copy phases) are ignored,
+            // an unexpected struct write disarms, and a
+            // partial sequence expires after ~15 ms.
+            if ((copy_seq != 3'd0 || tpl_pre) &&
+                !(wr_pulse && in_struct)) begin
+                if (tpl_age == 20'hfffff) begin
+                    copy_seq <= 3'd0;
+                    tpl_pre  <= 1'b0;
+                    tpl_age  <= 20'd0;
+                end else
+                    tpl_age <= tpl_age + 20'd1;
+            end
+            if (wr_pulse && in_struct) begin
+                tpl_age <= 20'd0;
                 case (copy_seq)
                 3'd0: copy_seq <= (cpu_a == TPL0 &&
                                    cpu_dout == 16'h0000) ? 3'd1 : 3'd0;

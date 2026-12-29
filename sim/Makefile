@@ -70,6 +70,7 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/fireshark_hitbox.v \
 	$(REPO)/hdl/hellfire_hitbox.v \
 	$(REPO)/hdl/zerowing_hitbox.v \
+	$(REPO)/hdl/fireshark_weapon.v \
 	$(REPO)/hdl/outzone_autobomb.v \
 	$(REPO)/hdl/vimana_autobomb.v \
 	$(REPO)/hdl/rallybike_2p.v \

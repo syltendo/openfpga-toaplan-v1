@@ -54,6 +54,7 @@ module fireshark_hitbox(
     wire [2:0] field = is_p0 ? (cpu_a - base0) : (cpu_a - base1);
 
     reg [2:0] seq0, seq1;
+    reg [19:0] age0, age1;  // ~15 ms stale-sequence expiry
     reg active0, active1;
     reg big;                 // 0500/0300 variant (12x8)
     reg [15:0] width0, width1; // last stock banking width
@@ -149,14 +150,34 @@ module fireshark_hitbox(
     always @(posedge clk) begin
         in_game_z <= rst ? 1'b0 : in_game;
         if (rst || !en) begin
-            seq0 <= 0; seq1 <= 0; active0 <= 0; active1 <= 0;
+            seq0 <= 0; seq1 <= 0; age0 <= 0; age1 <= 0;
+            active0 <= 0; active1 <= 0;
             big <= 1; width0 <= 16'h0600; width1 <= 16'h0600;
             b_req <= 0; s_slot <= 0; s_field <= 0;
             s_small <= 0; s_big <= 1; s_width_only <= 0;
             s_pending_width <= 0; s_width <= 16'h0600;
         end else begin
-            if (wr_pulse && is_p0) seq0 <= next_seq(seq0, field, cpu_dout);
-            if (wr_pulse && is_p1) seq1 <= next_seq(seq1, field, cpu_dout);
+            // Recognition is struct-consecutive (writes
+            // elsewhere, e.g. an interrupt handler splitting
+            // the template copy into phases, are ignored);
+            // a partial sequence expires after ~15 ms so a
+            // stale arm cannot complete later in play.
+            if (wr_pulse && is_p0) begin
+                seq0 <= next_seq(seq0, field, cpu_dout);
+                age0 <= 20'd0;
+            end else if (seq0 != 3'd0) begin
+                if (age0 == 20'hfffff) begin
+                    seq0 <= 3'd0; age0 <= 20'd0;
+                end else age0 <= age0 + 20'd1;
+            end
+            if (wr_pulse && is_p1) begin
+                seq1 <= next_seq(seq1, field, cpu_dout);
+                age1 <= 20'd0;
+            end else if (seq1 != 3'd0) begin
+                if (age1 == 20'hfffff) begin
+                    seq1 <= 3'd0; age1 <= 20'd0;
+                end else age1 <= age1 + 20'd1;
+            end
             if (wr_pulse && (tpl0 || tpl1) && field == 3'd4)
                 big <= cpu_dout == 16'h0500;
             if (width_wr0) width0 <= cpu_dout;

@@ -42,10 +42,18 @@
 //    respawn, continue and alternating turn starts with it
 //    at power level 1 (the template still zeroes the power
 //    word). The copy is recognised by its distinctive
-//    +0x1e template word (0x03f0) written immediately
-//    before the pending/active long, so a red capsule
-//    pickup clearing the pending word in play is never
-//    substituted and capsules keep working normally.
+//    +0x1c/+0x1e template words (0, then 0x03f0) as
+//    consecutive writes to the player struct, followed by
+//    the pending/active long as the next struct writes, so
+//    a red capsule pickup clearing the pending word in
+//    play is never substituted and capsules keep working
+//    normally. Writes outside the struct are ignored, not
+//    disarming: the copy loop can be split by a VBlank
+//    interrupt whose handler writes RAM elsewhere
+//    (multi-phase copy), and the old any-write-disarms
+//    recogniser then missed the respawn substitution.
+//    A partial sequence expires after ~15 ms so a stale
+//    arm can never complete much later in play.
 //    Original never substitutes: stock behaviour.
 //============================================================================
 module truxton_weapon(
@@ -76,11 +84,15 @@ module truxton_weapon(
                              (setting == 2'd3) ? 16'h0010 :
                                                  16'd0;
 
-    reg tpl_arm;
-    reg tpl_pre;
-    assign subst = en && setting != 2'd0 && in_game && tpl_arm &&
+    // Player struct word range 0x081820..0x08185f.
+    wire in_struct = cpu_a >= 23'h040c10 &&
+                     cpu_a <= 23'h040c2f;
+    reg [1:0] tpl_seq;   // 1 saw +1c, 2 armed pending, 3 armed active
+    reg [19:0] tpl_age;  // ~15 ms at clk_sys 70 MHz
+    assign subst = en && setting != 2'd0 && in_game &&
                    ram_word_wr && cpu_dout == 16'd0 &&
-                   (cpu_a == PENDING || cpu_a == ACTIVE);
+                   ((tpl_seq == 2'd2 && cpu_a == PENDING) ||
+                    (tpl_seq == 2'd3 && cpu_a == ACTIVE));
     assign subst_data = weapon_val;
 
     reg [1:0] prev_setting;
@@ -88,28 +100,41 @@ module truxton_weapon(
 
     always @(posedge clk) begin
         if (rst || !en) begin
-            tpl_arm      <= 1'b0;
-            tpl_pre      <= 1'b0;
+            tpl_seq      <= 2'd0;
+            tpl_age      <= 20'd0;
             live_req     <= 1'b0;
             live_data    <= 16'd0;
             prev_setting <= setting;
         end else begin
             prev_setting <= setting;
 
-            // Template-copy recognition: the +0x1c zero word
-            // then the +0x1e marker word (0x03f0) arm, the
-            // pending write keeps the arm, the active write
-            // (or any other RAM word write) disarms. The pair
-            // only occurs as consecutive writes in the copy;
-            // +0x1e alone is a position word in play.
-            if (cpu_cen && ram_word_wr) begin
-                tpl_pre <= (cpu_a == TPL_PRE &&
-                            cpu_dout == 16'd0);
-                if (tpl_pre && cpu_a == TPL_MARK &&
-                    cpu_dout == 16'h03f0)
-                    tpl_arm <= 1'b1;
-                else if (cpu_a != PENDING)
-                    tpl_arm <= 1'b0;
+            // Template-copy recognition, struct-consecutive:
+            // +0x1c zero, +0x1e marker (0x03f0), pending,
+            // active, each the next write to the struct.
+            // Writes elsewhere (interrupt handler between
+            // copy phases) are ignored; an unexpected struct
+            // write or a ~15 ms stall disarms.
+            if (tpl_seq != 2'd0) begin
+                if (tpl_age == 20'hfffff) begin
+                    tpl_seq <= 2'd0;
+                    tpl_age <= 20'd0;
+                end else
+                    tpl_age <= tpl_age + 20'd1;
+            end
+            if (cpu_cen && ram_word_wr && in_struct) begin
+                tpl_age <= 20'd0;
+                case (tpl_seq)
+                2'd0: tpl_seq <= (cpu_a == TPL_PRE &&
+                                  cpu_dout == 16'd0) ?
+                                 2'd1 : 2'd0;
+                2'd1: tpl_seq <= (cpu_a == TPL_MARK &&
+                                  cpu_dout == 16'h03f0) ?
+                                 2'd2 : 2'd0;
+                2'd2: tpl_seq <= (cpu_a == PENDING &&
+                                  cpu_dout == 16'd0) ?
+                                 2'd3 : 2'd0;
+                default: tpl_seq <= 2'd0;
+                endcase
             end
 
             // Live switch request, arbitrated with the Start

@@ -121,6 +121,23 @@ module tb_truxton_hitbox;
         @(negedge clk); in_game = 0;
         repeat (3) @(negedge clk);
         drain_seq(0);
+        // Multi-phase copy: writes outside the struct
+        // between template words do not disarm.
+        in_game = 1; setting = 1;
+        wr(23'h040c10, 16'h0000, 0, 0, "mp +0");
+        wr(23'h040100, 16'h1234, 0, 0, "mp irq elsewhere");
+        wr(23'h040c11, 16'h6100, 0, 0, "mp +2");
+        wr(23'h040c12, 16'h4400, 0, 0, "mp +4");
+        wr(23'h040200, 16'h5678, 0, 0, "mp irq elsewhere 2");
+        wr(23'h040c13, 16'h3c00, 0, 0, "mp +6");
+        wr(23'h040c14, 16'h0500, 1, 16'h0264, "mp ext +8");
+        wr(23'h040c15, 16'h0680, 1, 16'h031c, "mp ext +a");
+        wr(23'h040c16, 16'h0580, 1, 16'h0280, "mp ext +c");
+        wr(23'h040c17, 16'h0580, 1, 16'h0280, "mp ext +e");
+        wr(23'h040c1e, 16'h0000, 0, 0, "mp +1c");
+        wr(23'h040100, 16'h1234, 0, 0, "mp irq elsewhere 3");
+        wr(23'h040c1f, 16'h03f0, 0, 0, "mp marker");
+        drain_seq(1);
         if (errors == 0) $display("PASS tb_truxton_hitbox");
         else $display("FAIL tb_truxton_hitbox: %0d errors", errors);
         $finish;

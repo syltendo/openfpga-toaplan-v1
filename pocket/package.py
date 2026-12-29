@@ -175,6 +175,28 @@ def two_p_controls():
                         for n, v in opts]}
 
 
+def two_p_controls():
+    """2P Controls (Syl hardware, 2026-12-29, Rally Bike):
+    Shared (default) / Dual, persistent status bit 27.
+    Rally Bike is alternating two-player and the program
+    ORs both player ports in Upright, so both docked pads
+    drove each player; the core gates the inactive pad by
+    the snooped turn bit (hdl/rallybike_2p.v) instead of
+    Cocktail, which would flip the picture on player 2's
+    turn. Shared gates pad 2 always (handheld / pad 1
+    controls both turns), Dual lets each pad drive only
+    its own player. Coin/Start always pass, Service Mode
+    bypasses the gate, changing it applies live."""
+    opts = [("Shared", 0), ("Dual", 1 << 27)]
+    return {"name": "2P Controls", "id": 27, "type": "list",
+            "enabled": True, "persist": True,
+            "address": "0xfb000000",
+            "mask": hex((~(1 << 27)) & 0xFFFFFFFF),
+            "defaultval": 0, "value": 0,
+            "options": [{"name": n, "value": hex(v)}
+                        for n, v in opts]}
+
+
 def orientation():
     """Orientation (Syl, 2026-12-27): Flip Screen + Rotate
     screen merged everywhere vertical, like Truxton. Status
@@ -713,18 +735,24 @@ def validate_interact_preset(preset, expected_order, composed,
             sys.exit("Hitbox must be the persistent "
                      "Normal/Small/Invincible list, id 20 "
                      "(Truxton), 12 (Fire Shark) or 6 "
-                     (Hellfire/Zero Wing), "
+                     "(Hellfire/Zero Wing), "
                      "Normal by default")
-    # Truxton Weapon (Syl, 2026-12-26): non-persistent status
-    # bits 22:21 list, Original by default (core touches
-    # nothing), then the three weapons by colour and name --
-    # green is the Truxton Beam, blue the Thunder Laser.
-    if "Weapon" in by_name:
-        weapon = by_name["Weapon"]
+    # Weapon Select (Truxton Syl, 2026-12-26, renamed
+    # 2026-12-30; Fire Shark added 2026-12-30):
+    # non-persistent status bits 22:21 list, Original by
+    # default (core touches nothing), then the three
+    # weapons by colour and name. Truxton green is the
+    # Truxton Beam, blue the Thunder Laser; Fire Shark
+    # blue is the Spread Shot, green the Beam, red Fire.
+    if "Weapon Select" in by_name:
+        weapon = by_name["Weapon Select"]
         names = [o["name"] for o in weapon["options"]]
-        if names != ["Original", "Red - Power Shot",
+        if names not in (["Original", "Red - Power Shot",
                      "Green - Truxton Beam",
-                     "Blue - Thunder Laser"] or \
+                     "Blue - Thunder Laser"],
+                    ["Original", "Blue - Spread Shot",
+                     "Green - Beam",
+                     "Red - Fire"]) or \
                 any(len(n) > 23 for n in names) or \
                 weapon["address"] != "0xfb000000" or \
                 weapon["persist"] or \
@@ -732,7 +760,7 @@ def validate_interact_preset(preset, expected_order, composed,
                 [int(o["value"], 16)
                  for o in weapon["options"]] != \
                 [i << 21 for i in range(4)]:
-            sys.exit("Weapon must be the non-persistent status "
+            sys.exit("Weapon Select must be the non-persistent status "
                      "bits 22:21 list, Original default")
     if not turbo and ("Turbo Shot" in by_name
                       or "Turbo Shot (smart)" in by_name):
@@ -792,11 +820,12 @@ def truxton_preset():
                      "5 Magman Asteroid"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         # Weapon Assist (Syl, 2026-12-29): sits just above
-        # Weapon so the two weapon settings read together.
+        # Weapon Select so the two read together.
         # Persistent, Off by default; smart turbo suspends
         # while the blue homing weapon is equipped.
         weapons(smart=True),
-        # Weapon (Syl, 2026-12-26): free status bits 22:21,
+        # Weapon Select (Syl, 2026-12-26, renamed
+        # 2026-12-30): free status bits 22:21,
         # non-persistent like Start Stage/Loop, right after
         # them so the practice combination reads together.
         # Original (default) touches nothing; a colour
@@ -806,7 +835,7 @@ def truxton_preset():
         # does not reboot. Green is the Truxton Beam, blue
         # the Thunder Laser (official names; the feasibility
         # report has the sources).
-        status_list("Weapon", 21, 21,
+        status_list("Weapon Select", 21, 21,
                     ["Original", "Red - Power Shot",
                      "Green - Truxton Beam",
                      "Blue - Thunder Laser"]),
@@ -918,10 +947,10 @@ def truxton_preset():
         # validate_interact_preset() on every package build.
     ]
     # Hitbox order (Syl, 2026-12-29): Hitbox sits in the
-    # comfort block, Weapon Assist / Weapon / Hitbox / Lives,
+    # comfort block, Weapon Assist / Weapon Select / Hitbox / Lives,
     # as in Gradius/Salamander. Order only, ids unchanged.
     _order = ["Coinage", "Difficulty", "Start Stage",
-              "Start Loop", "Weapon Assist", "Weapon", "Hitbox",
+              "Start Loop", "Weapon Assist", "Weapon Select", "Hitbox",
               "Lives", "Bonus Life", "Allow Continue",
               "Demo Sounds", "Region", "Orientation",
               "Service / DIP Display"]
@@ -1476,6 +1505,16 @@ def fireshark_preset(variant="main"):
         # fireshark_red) and resumes it for blue/green. Same
         # status bit 13 as the other games' Turbo Shot.
         weapons(smart=True),
+        # Weapon Select (Syl, 2026-12-30): same free status
+        # bits 22:21 and id 21 as Truxton's, non-persistent,
+        # Original by default. A colour switches both
+        # players live in game exactly like a capsule pickup
+        # (power level preserved) and reapplies at every
+        # respawn at level 1 (fireshark_weapon). Blue is the
+        # Spread Shot, green the Beam, red Fire.
+        status_list("Weapon Select", 21, 21,
+                    ["Original", "Blue - Spread Shot",
+                     "Green - Beam", "Red - Fire"]),
         # Start Stage / Start Loop (Syl, 2026-12-26): free
         # status bits 16:14 / 18:17 like the sibling games,
         # non-persistent, right after Turbo Shot (smart). Ten
@@ -1552,14 +1591,16 @@ def fireshark_preset(variant="main"):
     # Start Loop and before Lives, as in Gradius/Salamander.
     # Order only, ids unchanged.
     _order = ["Difficulty", "Start Stage", "Start Loop",
-              "Weapon Assist", "Hitbox", "Lives", "Bonus Life",
+              "Weapon Assist", "Weapon Select", "Hitbox",
+              "Lives", "Bonus Life",
               "Allow Continue", "Demo Sounds", "Region",
               "Region Notice", "Orientation", "Service Mode"]
     variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     base = ["Difficulty", "Start Stage", "Start Loop",
-            "Weapon Assist", "Hitbox", "Lives",
+            "Weapon Assist", "Weapon Select", "Hitbox",
+            "Lives",
             "Bonus Life", "Allow Continue",
             "Demo Sounds"]
     tail = ["Orientation", "Service Mode"]

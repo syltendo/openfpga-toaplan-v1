@@ -123,10 +123,21 @@ module tb_truxton_weapon;
         // Marker word alone (position write in play) no arm.
         wr(23'h040c1f, 16'h03f0, 0, 0, "marker alone");
         wr(23'h040c20, 16'h0000, 0, 0, "no subst marker alone");
-        // Pair then an intervening write disarms.
+        // Multi-phase copy: writes outside the struct
+        // (interrupt handler) between template words do
+        // not disarm; substitution still lands.
         wr(23'h040c1e, 16'h0000, 0, 0, "pair pre");
+        wr(23'h040c30, 16'h1234, 0, 0, "irq write elsewhere");
         wr(23'h040c1f, 16'h03f0, 0, 0, "pair marker");
-        wr(23'h040c30, 16'h1234, 0, 0, "intervening write");
+        wr(23'h040100, 16'h5678, 0, 0, "irq write elsewhere 2");
+        wr(23'h040c20, 16'h0000, 1, 16'h0010,
+           "multi-phase pending");
+        wr(23'h040c21, 16'h0000, 1, 16'h0010,
+           "multi-phase active");
+        // Pair then an intervening struct write disarms.
+        wr(23'h040c1e, 16'h0000, 0, 0, "pair pre 2");
+        wr(23'h040c1f, 16'h03f0, 0, 0, "pair marker 2");
+        wr(23'h040c22, 16'h0000, 0, 0, "intervening struct");
         wr(23'h040c20, 16'h0000, 0, 0, "disarmed pending");
 
         // --- Live switches in game, each direction ---
