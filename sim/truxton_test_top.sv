@@ -196,6 +196,11 @@ toaplan_v1 u_core
 `endif
     .turbo_suspend_p1(),
     .turbo_suspend_p2(),
+`ifdef RALLY_DUAL
+    .rally_dual(1'b1),
+`else
+    .rally_dual(1'b0),
+`endif
 
     .ioctl_download(ioctl_download),
     .ioctl_wr(ioctl_wr),

@@ -669,6 +669,11 @@ toaplan_v1 u_core(
     .fs_1p          ( samesame_1p    ),
     .turbo_suspend_p1 ( turbo_suspend_p1 ),
     .turbo_suspend_p2 ( turbo_suspend_p2 ),
+    // Rally Bike 2P Controls: persistent status bit 27,
+    // Dual choice; Shared (default) gates pad 2, Dual
+    // gates whichever pad is not up. Live, no reboot;
+    // leaked 1 on other games is inert (pcb-gated).
+    .rally_dual       ( status[27]       ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),

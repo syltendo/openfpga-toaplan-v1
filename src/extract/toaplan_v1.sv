@@ -139,6 +139,13 @@ module toaplan_v1
     input  wire        fs_1p,
     output wire        turbo_suspend_p1,
     output wire        turbo_suspend_p2,
+    // Rally Bike 2P Controls (Syl hardware, 2026-12-29):
+    // status bit 27, Dual choice. The program ORs both
+    // player ports in Upright, so both docked pads drove
+    // each alternating player; rallybike_2p gates the
+    // inactive pad by the snooped turn bit instead of
+    // using Cocktail, which would flip the picture.
+    input  wire        rally_dual,
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -276,6 +283,12 @@ reg        p2_down;
 reg        p2_up;
 reg [3:0]  p2_buttons;
 
+// Rally Bike 2P Controls gate (rallybike_2p, instantiated
+// with the other RAM snoops below): directions/buttons of
+// the inactive pad are zeroed on Rally Bike only; every
+// other game passes through. Coin/Start bits are kept.
+wire [15:0] joy0_gated, joy1_gated;
+
 reg start1;
 reg start2;
 reg coin_a;
@@ -287,29 +300,29 @@ always @ * begin
     p1_swap <= swap_p1p2;
 
         if ( swap_p1p2 == 0 ) begin
-        p1_right   <= joy0[0]   | key_p1_right;
-        p1_left    <= joy0[1]   | key_p1_left;
-        p1_down    <= joy0[2]   | key_p1_down;
-        p1_up      <= joy0[3]   | key_p1_up;
-        p1_buttons <= joy0[7:4] | {key_p1_c, key_p1_b, key_p1_a};
+        p1_right   <= joy0_gated[0]   | key_p1_right;
+        p1_left    <= joy0_gated[1]   | key_p1_left;
+        p1_down    <= joy0_gated[2]   | key_p1_down;
+        p1_up      <= joy0_gated[3]   | key_p1_up;
+        p1_buttons <= joy0_gated[7:4] | {key_p1_c, key_p1_b, key_p1_a};
 
-        p2_right   <= joy1[0]   | key_p2_right;
-        p2_left    <= joy1[1]   | key_p2_left;
-        p2_down    <= joy1[2]   | key_p2_down;
-        p2_up      <= joy1[3]   | key_p2_up;
-        p2_buttons <= joy1[7:4] | {key_p2_c, key_p2_b, key_p2_a};
+        p2_right   <= joy1_gated[0]   | key_p2_right;
+        p2_left    <= joy1_gated[1]   | key_p2_left;
+        p2_down    <= joy1_gated[2]   | key_p2_down;
+        p2_up      <= joy1_gated[3]   | key_p2_up;
+        p2_buttons <= joy1_gated[7:4] | {key_p2_c, key_p2_b, key_p2_a};
     end else begin
-        p2_right   <= joy0[0]   | key_p1_right;
-        p2_left    <= joy0[1]   | key_p1_left;
-        p2_down    <= joy0[2]   | key_p1_down;
-        p2_up      <= joy0[3]   | key_p1_up;
-        p2_buttons <= joy0[7:4] | {key_p1_c, key_p1_b, key_p1_a};
+        p2_right   <= joy0_gated[0]   | key_p1_right;
+        p2_left    <= joy0_gated[1]   | key_p1_left;
+        p2_down    <= joy0_gated[2]   | key_p1_down;
+        p2_up      <= joy0_gated[3]   | key_p1_up;
+        p2_buttons <= joy0_gated[7:4] | {key_p1_c, key_p1_b, key_p1_a};
 
-        p1_right   <= joy1[0]   | key_p2_right;
-        p1_left    <= joy1[1]   | key_p2_left;
-        p1_down    <= joy1[2]   | key_p2_down;
-        p1_up      <= joy1[3]   | key_p2_up;
-        p1_buttons <= joy1[7:4] | {key_p2_c, key_p2_b, key_p2_a};
+        p1_right   <= joy1_gated[0]   | key_p2_right;
+        p1_left    <= joy1_gated[1]   | key_p2_left;
+        p1_down    <= joy1_gated[2]   | key_p2_down;
+        p1_up      <= joy1_gated[3]   | key_p2_up;
+        p1_buttons <= joy1_gated[7:4] | {key_p2_c, key_p2_b, key_p2_a};
     end
 end
 
@@ -2266,6 +2279,25 @@ wire [15:0] start_music = (start_stage[2:0] == 3'd1) ? 16'd2 :
                           (start_stage[2:0] == 3'd3) ? 16'd4 :
                           (start_stage[2:0] == 3'd4) ? 16'd3 : 16'd0;
 wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
+// Rally Bike 2P Controls (Syl hardware, 2026-12-29): gate
+// the inactive pad in Upright instead of Cocktail flip.
+// See hdl/rallybike_2p.v for the program facts.
+rallybike_2p u_rallybike_2p(
+    .clk         ( clk_sys        ),
+    .rst         ( reset          ),
+    .en          ( pcb == pcb_rally_bike ),
+    .dual        ( rally_dual     ),
+    .service     ( sw0[2]         ),
+    .cpu_cen     ( clk_10M        ),
+    .ram_word_wr ( ram_word_wr    ),
+    .cpu_a       ( cpu_a[23:1]    ),
+    .cpu_dout    ( cpu_dout       ),
+    .joy0_in     ( joy0           ),
+    .joy1_in     ( joy1           ),
+    .joy0_out    ( joy0_gated     ),
+    .joy1_out    ( joy1_gated     ),
+    .p2_turn     (                )
+);
 // Truxton Invincibility (Syl, 2026-12-25): snoop the same state
 // word the Start Stage arm watches, plus the flag word before
 // it. State 5 alone also covers the attract demo gameplay, and
