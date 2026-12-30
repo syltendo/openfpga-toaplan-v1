@@ -86,8 +86,22 @@ module zerowing_stage(
                               cpu_a == STAGE_1P_B)
                            : (cpu_a == STAGE_2P));
 
-    assign subst = active && arm && stage_wr;
-    assign subst_data = target;
+    wire subst_raw = active && arm && stage_wr;
+    wire [15:0] subst_raw_data = target;
+    // Hold the substitution for the whole CPU write cycle
+    // (2026-12-30, same flaw as the Weapon Select respawn
+    // bug): disarming on the substituted write dropped
+    // subst before the work RAM capture edges later in the
+    // bus cycle, so the last substituted word captured the
+    // program's original value. Address/data-matched hold,
+    // dies with the write strobe.
+    reg hold;
+    reg [22:0] hold_a;
+    reg [15:0] hold_data;
+    assign subst = subst_raw ||
+                   (hold && en && ram_word_wr && cpu_a == hold_a);
+    assign subst_data = subst_raw ? subst_raw_data : hold_data;
+
 
     // A real game: gameplay/join states with the demo flag
     // clear. The 1P set plays in state 5; the 2P set in 5
@@ -102,7 +116,15 @@ module zerowing_stage(
             demo  <= 1'b0;
             state <= 16'd0;
             arm   <= 1'b0;
+            hold  <= 1'b0;
         end else if (en) begin
+            if (!ram_word_wr)
+                hold <= 1'b0;
+            else if (subst_raw) begin
+                hold <= 1'b1;
+                hold_a <= cpu_a;
+                hold_data <= subst_raw_data;
+            end
             if (flag_wr) begin
                 // Low byte of the flag word; bit 7 is the
                 // demo flag in both sets.
@@ -128,7 +150,7 @@ module zerowing_stage(
             // state or demo flag moves on (a stage-counter
             // write of 0 only ever happens in that handler
             // and in the demo, which the demo flag gates).
-            if (subst && !is_1p)
+            if (subst_raw && !is_1p)
                 arm <= 1'b0;
         end
     end

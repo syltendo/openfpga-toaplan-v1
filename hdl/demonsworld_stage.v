@@ -146,9 +146,23 @@ module demonsworld_stage(
                     cpu_a == AREA && cpu_dout == 16'h0008;
     wire music_wr = armed && ram_word_wr && cpu_a == MUSIC &&
                     cpu_dout == (is_345 ? 16'd6 : 16'd1);
-    assign subst = check_wr || area_wr || music_wr;
-    assign subst_data = check_wr ? unit :
+    wire subst_raw = check_wr || area_wr || music_wr;
+    wire [15:0] subst_raw_data = check_wr ? unit :
                         area_wr  ? area : bgm;
+    // Hold the substitution for the whole CPU write cycle
+    // (2026-12-30, same flaw as the Weapon Select respawn
+    // bug): disarming on the substituted write dropped
+    // subst before the work RAM capture edges later in the
+    // bus cycle, so the last substituted word captured the
+    // program's original value. Address/data-matched hold,
+    // dies with the write strobe.
+    reg hold;
+    reg [22:0] hold_a;
+    reg [15:0] hold_data;
+    assign subst = subst_raw ||
+                   (hold && en && ram_word_wr && cpu_a == hold_a);
+    assign subst_data = subst_raw ? subst_raw_data : hold_data;
+
 
     // Sets 1-2 checkpoint seed through port B (offset of
     // 0xC00332 in the 0xC00000 work RAM).
@@ -166,7 +180,15 @@ module demonsworld_stage(
             state <= 16'd0;
             armed <= 1'b0;
             seed  <= 1'b0;
+            hold  <= 1'b0;
         end else if (en) begin
+            if (!ram_word_wr)
+                hold <= 1'b0;
+            else if (subst_raw) begin
+                hold <= 1'b1;
+                hold_a <= cpu_a;
+                hold_data <= subst_raw_data;
+            end
             if (flag_wr)
                 demo <= cpu_dout[7];
             if (state_wr)

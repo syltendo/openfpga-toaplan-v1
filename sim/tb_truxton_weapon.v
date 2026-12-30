@@ -50,9 +50,27 @@ module tb_truxton_weapon;
                 $display("FAIL %0s: subst=%b data=%h expected %b/%h",
                          what, subst, subst_data, exp_subst, exp_data);
             end
+            // Strobe held across further cpu_cen pulses, as
+            // on hardware: subst must persist until deassert
+            // (2026-12-30 respawn bug: it dropped at the
+            // recogniser-advancing edge, before RAM capture).
+            @(posedge clk);
+            @(negedge clk); cpu_cen = 0;
+            @(posedge clk);
+            @(negedge clk); cpu_cen = 1; #1;
+            if( subst !== exp_subst ||
+                (exp_subst && subst_data !== exp_data) ) begin
+                errors = errors + 1;
+                $display("FAIL %0s held: subst=%b data=%h exp %b/%h",
+                         what, subst, subst_data, exp_subst, exp_data);
+            end
             @(posedge clk);
             @(negedge clk);
-            ram_word_wr = 0; cpu_cen = 0;
+            ram_word_wr = 0; cpu_cen = 0; #1;
+            if( subst !== 1'b0 ) begin
+                errors = errors + 1;
+                $display("FAIL %0s subst after deassert", what);
+            end
         end
     endtask
 

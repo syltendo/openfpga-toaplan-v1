@@ -121,9 +121,23 @@ module hellfire_stage(
     wire last_wr  = ram_word_wr && cpu_dout == 16'd0 &&
                     (cpu_a == (is_1p ? LOOP_1P_B : LOOP_2P));
 
-    assign subst = active && arm && (stage_wr || loop_wr);
-    assign subst_data = stage_wr ? {13'd0, stage}
+    wire subst_raw = active && arm && (stage_wr || loop_wr);
+    wire [15:0] subst_raw_data = stage_wr ? {13'd0, stage}
                                  : {14'd0, loop_sel};
+    // Hold the substitution for the whole CPU write cycle
+    // (2026-12-30, same flaw as the Weapon Select respawn
+    // bug): disarming on the substituted write dropped
+    // subst before the work RAM capture edges later in the
+    // bus cycle, so the last substituted word captured the
+    // program's original value. Address/data-matched hold,
+    // dies with the write strobe.
+    reg hold;
+    reg [22:0] hold_a;
+    reg [15:0] hold_data;
+    assign subst = subst_raw ||
+                   (hold && en && ram_word_wr && cpu_a == hold_a);
+    assign subst_data = subst_raw ? subst_raw_data : hold_data;
+
 
     // A real game, demo flag clear: the 2P set's join-window
     // states 6/7 (one player in) and 8 (both in); the 1P set
@@ -138,7 +152,15 @@ module hellfire_stage(
             demo  <= 1'b0;
             state <= 16'd0;
             arm   <= 1'b0;
+            hold  <= 1'b0;
         end else if (en) begin
+            if (!ram_word_wr)
+                hold <= 1'b0;
+            else if (subst_raw) begin
+                hold <= 1'b1;
+                hold_a <= cpu_a;
+                hold_data <= subst_raw_data;
+            end
             if (flag_wr) begin
                 // Low byte of the flag word; bit 7 is the
                 // demo flag.
@@ -162,7 +184,7 @@ module hellfire_stage(
             // (both players' words on the 1P set); the last
             // loop write disarms so nothing later in the game
             // can match.
-            if (subst && last_wr)
+            if (subst_raw && last_wr)
                 arm <= 1'b0;
         end
     end

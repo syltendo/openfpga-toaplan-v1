@@ -116,10 +116,23 @@ module fireshark_weapon(
 
     wire armed0 = seq0 == 5'd16 || seq0 == 5'd17;
     wire armed1 = seq1 == 5'd16 || seq1 == 5'd17;
-    assign subst = en && setting != 2'd0 && in_game &&
+    wire subst_raw = en && setting != 2'd0 && in_game &&
                    ram_word_wr && cpu_dout == 16'd0 &&
                    ((armed0 && is_p0 && field == seq0) ||
                     (armed1 && is_p1 && field == seq1));
+    // Hold the substitution for the whole CPU write cycle
+    // (Syl hardware 2026-12-30: respawn always base weapon,
+    // same flaw as truxton_weapon): the recogniser advances
+    // seq on the first cpu_cen sample of the substituted
+    // write, dropping subst before the work RAM capture
+    // edges later in the bus cycle. Address-matched hold,
+    // dies with the write strobe.
+    reg hold;
+    reg [22:0] hold_a;
+    assign subst = subst_raw ||
+                   (hold && en && setting != 2'd0 && in_game &&
+                    ram_word_wr && cpu_a == hold_a &&
+                    cpu_dout == 16'd0);
     assign subst_data = weapon_val;
 
     // Live switch sequencer: pending word of player 1,
@@ -130,9 +143,14 @@ module fireshark_weapon(
                     (fs_1p ? 14'h0971 : 14'h0b71);
     assign b_data = live_data;
 
+    // Sample each bus write once (see truxton_weapon):
+    // re-sampling a template write across cpu_cen pulses
+    // would advance/disarm the recogniser mid-copy.
+    reg wr_seen;
+    wire wr_new = cpu_cen && ram_word_wr && !wr_seen;
     reg [1:0] prev_setting;
     wire setting_changed = setting != prev_setting;
-    wire wr_pulse = cpu_cen && ram_word_wr;
+    wire wr_pulse = wr_new;
 
     always @(posedge clk) begin
         if (rst || !en) begin
@@ -140,12 +158,24 @@ module fireshark_weapon(
             seq1 <= 5'd31;
             age0 <= 20'd0;
             age1 <= 20'd0;
+            hold <= 1'b0;
+            hold_a <= 23'd0;
+            wr_seen <= 1'b0;
             b_req <= 1'b0;
             live_p2 <= 1'b0;
             live_data <= 16'd0;
             prev_setting <= setting;
         end else begin
             prev_setting <= setting;
+            if (!ram_word_wr) begin
+                hold <= 1'b0;
+                wr_seen <= 1'b0;
+            end else if (cpu_cen)
+                wr_seen <= 1'b1;
+            if (subst_raw && wr_new) begin
+                hold   <= 1'b1;
+                hold_a <= cpu_a;
+            end
             // Struct-consecutive recognition: writes
             // elsewhere (interrupt splitting the copy into
             // phases) are ignored; a partial sequence

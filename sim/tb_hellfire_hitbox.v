@@ -1,16 +1,15 @@
 // Unit test hellfire_hitbox: init substitution both sets,
-// capsule compensation, attract stock, invincible cache rewrite.
+// capsule compensation, attract stock, invincible DIP force.
 `timescale 1ns/1ps
 module tb_hellfire_hitbox;
  reg clk=0,rst=1,en=1,is_1p=0,setting=1,inv=0,in_game=0;
- reg cpu_cen=0,wr=0,b_ack=0; reg [22:0] a=0; reg [15:0] d=0;
- wire subst,b_req; wire [15:0] sd,b_data; wire [13:0] b_addr;
+ reg cpu_cen=0,wr=0; reg [22:0] a=0; reg [15:0] d=0;
+ wire subst,force_inv; wire [15:0] sd;
  integer errors=0;
  hellfire_hitbox dut(.clk(clk),.rst(rst),.en(en),.is_1p(is_1p),
   .setting(setting),.inv_setting(inv),.in_game(in_game),
   .cpu_cen(cpu_cen),.ram_word_wr(wr),.cpu_a(a),.cpu_dout(d),
-  .subst(subst),.subst_data(sd),.b_req(b_req),.b_addr(b_addr),
-  .b_data(b_data),.b_ack(b_ack));
+  .subst(subst),.subst_data(sd),.force_inv(force_inv));
  always #5 clk=!clk;
  task write(input [22:0] aa,input [15:0] dd);
   begin @(negedge clk);a=aa;d=dd;wr=1;cpu_cen=1;
@@ -30,15 +29,11 @@ module tb_hellfire_hitbox;
     $display("FAIL %0s unexpected subst sd=%h",what,sd);end
    @(posedge clk);@(negedge clk);wr=0;cpu_cen=0;end
  endtask
- task ack_b;
-  begin @(negedge clk);b_ack=1;@(posedge clk);#1;
-   @(negedge clk);b_ack=0;end
- endtask
  initial begin
   repeat(3)@(posedge clk);rst=0;
   // Boot DSWB cache write (2P 0x042412), invincible DIP off.
   write(23'h21209,16'h0010);
-  if(b_req)begin errors=errors+1;$display("FAIL b_req at boot");end
+  if(force_inv)begin errors=errors+1;$display("FAIL force at boot");end
   // Attract/demo init stays stock even with Small chosen.
   expect_none(23'h20ea4,16'h0600,"attract x");
   // Real game: P1 init 24x12 -> 12x6.
@@ -67,17 +62,16 @@ module tb_hellfire_hitbox;
   // compensation stays until its next init or game end.
   expect_sub(23'h204e4,16'h0600,16'h0900,"cap p2 small");
   setting=1;
-  // Invincible: port B sets cache bit 6 in game only.
+  // Invincible: DSWB bit 6 forced at the port in game only
+  // (the RAM cache refreshes every VBL; port-B rewrite of
+  // the cached word never survived, Syl hardware 2026-12-30).
   inv=1; #1;
-  if(!b_req||b_addr!==14'h1209||b_data!==16'h0050)begin
-   errors=errors+1;$display("FAIL inv req %b %h %h",b_req,b_addr,b_data);end
-  ack_b;
-  if(b_req)begin errors=errors+1;$display("FAIL inv req held");end
-  // Leaving the game clears it again.
+  if(!force_inv)begin
+   errors=errors+1;$display("FAIL inv force in game");end
+  // Leaving the game drops the force (attract stock).
   in_game=0; #1;
-  if(!b_req||b_data!==16'h0010)begin
-   errors=errors+1;$display("FAIL inv clear %b %h",b_req,b_data);end
-  ack_b;
+  if(force_inv)begin
+   errors=errors+1;$display("FAIL inv force out of game");end
   // 1P set layout.
   rst=1;repeat(2)@(posedge clk);rst=0;is_1p=1;inv=0;
   write(23'h21116,16'h0000);
@@ -87,9 +81,8 @@ module tb_hellfire_hitbox;
   expect_sub(23'h20534,16'h0600,16'h0900,"1p cap x");
   expect_sub(23'h20537,16'h0600,16'h0780,"1p cap y");
   inv=1; #1;
-  if(!b_req||b_addr!==14'h1116||b_data!==16'h0040)begin
-   errors=errors+1;$display("FAIL 1p inv %b %h %h",b_req,b_addr,b_data);end
-  ack_b;
+  if(!force_inv)begin
+   errors=errors+1;$display("FAIL 1p inv force");end
   if(errors==0)$display("PASS tb_hellfire_hitbox");
   else $display("FAIL tb_hellfire_hitbox %0d errors",errors);
   $finish;

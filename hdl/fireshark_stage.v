@@ -141,8 +141,22 @@ module fireshark_stage(
     wire queue_subst = arm & music_done & queue_wr &
                        (cpu_din == 16'd1);
 
-    assign subst = area_subst | music_subst | queue_subst;
-    assign subst_data = area_subst ? start_area : start_music;
+    wire subst_raw = area_subst | music_subst | queue_subst;
+    wire [15:0] subst_raw_data = area_subst ? start_area : start_music;
+    // Hold the substitution for the whole CPU write cycle
+    // (2026-12-30, same flaw as the Weapon Select respawn
+    // bug): disarming on the substituted write dropped
+    // subst before the work RAM capture edges later in the
+    // bus cycle, so the last substituted word captured the
+    // program's original value. Address/data-matched hold,
+    // dies with the write strobe.
+    reg hold;
+    reg [22:0] hold_a;
+    reg [15:0] hold_data;
+    assign subst = subst_raw ||
+                   (hold && en && ram_word_wr && cpu_a == hold_a);
+    assign subst_data = subst_raw ? subst_raw_data : hold_data;
+
 
     assign in_game = en & ~demo &
         (fs_1p ? (state == 16'd5)
@@ -165,7 +179,15 @@ module fireshark_stage(
             area_done <= 1'b0;
             music_done <= 1'b0;
             b_cnt <= 2'd0;
+            hold <= 1'b0;
         end else begin
+            if (!ram_word_wr)
+                hold <= 1'b0;
+            else if (subst_raw) begin
+                hold <= 1'b1;
+                hold_a <= cpu_a;
+                hold_data <= subst_raw_data;
+            end
             if (flag_wr & cpu_cen)
                 demo <= cpu_din[7];
             if (state_wr & cpu_cen)

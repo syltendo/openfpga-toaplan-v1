@@ -982,7 +982,7 @@ def outzone_preset():
         weapons(),
         # Start Stage / Start Loop (Syl, 2026-12-26): free
         # status bits 16:14 / 18:17, non-persistent like
-        # Truxton's, right after Turbo Shot. Seven stages
+        # Truxton's, right after Difficulty. Seven stages
         # with a separate loop word in the program; rank
         # derives from the seeded checkpoint/stage/loop, so
         # Loop 2/3 start at the played-through difficulty.
@@ -1023,14 +1023,18 @@ def outzone_preset():
          "mask": hex((~(0x8007)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 4, "value_off": 0},
     ]
+    # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
+    # Start Stage, Start Loop, comfort block, Lives.
+    # Order only, ids unchanged, no Settings migration.
+    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Start Loop', 'Weapon Assist', 'Invincibility', 'Lives', 'Bonus Life', 'Demo Sounds', 'Region', 'Orientation', 'Service Mode']
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coinage", "Difficulty", "Weapon Assist",
-         "Start Stage", "Start Loop", "Lives", "Bonus Life",
-         "Invincibility", "Demo Sounds", "Region",
-         "Orientation", "Service Mode"],
+        ["Coinage", "Difficulty", "Start Stage", "Start Loop",
+         "Weapon Assist", "Invincibility", "Lives", "Bonus Life",
+         "Demo Sounds", "Region", "Orientation", "Service Mode"],
         0x000000, merged_orientation=True)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset
 
@@ -1045,8 +1049,9 @@ def hellfire_preset(variant="main"):
     # mask below. DIP values follow the upstream MRA and
     # the Hellfire DIP sheet, cross-checked against MAME; defaults
     # are the MRA's (00,00,00 = Japan). Menu order mirrors the
-    # other games: gameplay first, Turbo Shot after Difficulty,
-    # Region right after Demo Sounds, service entry last. The
+    # other games: Difficulty, Start Stage, Start Loop, then
+    # the comfort block (Turbo Shot, Hitbox), Region right
+    # after Demo Sounds, service entry last (Syl, 2026-12-30). The
     # unused DSWA bit 0 and DSWB bit 15 are covered by the Service
     # Mode variable's mask so they cannot leak 1; no grey Default.
     # Alternative (Syl, 2026-12-26): the 1P set (hellfire1),
@@ -1073,7 +1078,7 @@ def hellfire_preset(variant="main"):
          "value": 1 << 13, "value_off": 0},
         # Start Stage / Start Loop (Syl, 2026-12-26): free
         # status bits 16:14 / 18:17, non-persistent like
-        # Truxton's, right after Turbo Shot. Six stages with
+        # Truxton's, right after Difficulty. Six stages with
         # a separate loop word in the program; rank and music
         # derive from the substituted words, so Loop 2/3 start
         # at the played-through difficulty. Changing
@@ -1153,24 +1158,28 @@ def hellfire_preset(variant="main"):
          "value": 5 if variant == "1p" else 4,
          "value_off": 1 if variant == "1p" else 0},
     ]
+    # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
+    # Start Stage, Start Loop, comfort block, Lives.
+    # Order only, ids unchanged, no Settings migration.
+    _order = ['Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Hitbox', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     if variant == "1p":
         validate_interact_preset(
             preset,
-            ["Difficulty", "Turbo Shot",
-             "Start Stage", "Start Loop", "Hitbox", "Lives",
-             "Bonus Life", "Allow Continue", "Demo Sounds",
-             "Region", "Service Mode"],
+            ["Difficulty", "Start Stage", "Start Loop",
+             "Turbo Shot", "Hitbox", "Lives", "Bonus Life",
+             "Allow Continue", "Demo Sounds", "Region",
+             "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
     else:
         validate_interact_preset(
             preset,
-            ["Difficulty", "Turbo Shot",
-             "Start Stage", "Start Loop", "Hitbox", "Lives",
-             "Bonus Life", "Demo Sounds", "Region",
-             "Service Mode"],
+            ["Difficulty", "Start Stage", "Start Loop",
+             "Turbo Shot", "Hitbox", "Lives", "Bonus Life",
+             "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
             rotate_default=None)  # horizontal: no Rotate entry
     region = next(v for v in variables if v["name"] == "Region")
@@ -1193,9 +1202,9 @@ def zerowing_preset(variant="main"):
     # the Service Mode mask below. DIP values follow
     # MAME's zerowing definitions, cross-checked against the
     # upstream MRA; defaults are the MRA's (00,00,00 = USA).
-    # Menu order mirrors Hellfire: gameplay first, Turbo Shot
-    # after Difficulty, Region right after Demo Sounds, service
-    # entry last. The unused DSWA bit 0 and DSWB bit 15 are
+    # Menu order mirrors Hellfire: Difficulty, Start Stage,
+    # Start Loop, comfort block, Region right after Demo
+    # Sounds, service entry last (Syl, 2026-12-30). The unused DSWA bit 0 and DSWB bit 15 are
     # covered by the Service Mode variable's mask so they cannot
     # leak 1; no grey Default entry.
     # Alternative (Syl, 2026-12-25): the 1P set (zerowing1),
@@ -1313,24 +1322,28 @@ def zerowing_preset(variant="main"):
          "value": 5 if variant == "1p" else 4,
          "value_off": 1 if variant == "1p" else 0},
     ]
+    # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
+    # Start Stage, Start Loop, comfort block, Lives.
+    # Order only, ids unchanged, no Settings migration.
+    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Disable Red Flash', 'Hitbox', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     if variant == "1p":
         validate_interact_preset(
             preset,
-            ["Coinage", "Difficulty", "Turbo Shot",
-             "Disable Red Flash", "Start Stage", "Start Loop",
-             "Hitbox", "Lives", "Bonus Life", "Allow Continue",
-             "Demo Sounds", "Region", "Service Mode"],
+            ["Coinage", "Difficulty", "Start Stage", "Start Loop",
+             "Turbo Shot", "Disable Red Flash", "Hitbox", "Lives",
+             "Bonus Life", "Allow Continue", "Demo Sounds",
+             "Region", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
     else:
         validate_interact_preset(
             preset,
-            ["Coinage", "Difficulty", "Turbo Shot",
-             "Disable Red Flash", "Start Stage", "Start Loop",
-             "Hitbox", "Lives", "Bonus Life",
-             "Demo Sounds", "Region", "Service Mode"],
+            ["Coinage", "Difficulty", "Start Stage", "Start Loop",
+             "Turbo Shot", "Disable Red Flash", "Hitbox", "Lives",
+             "Bonus Life", "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
             rotate_default=None)
     return preset
@@ -1415,14 +1428,19 @@ def demonsworld_preset(variant="set12"):
                         else 0x80F7)) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
+    # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
+    # Start Stage, Start Loop, comfort block, Lives.
+    # Order only, ids unchanged, no Settings migration.
+    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Invincibility', 'Lives', 'Bonus Life', 'Demo Sounds', 'Region', 'Service Mode']
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
         preset,
         (["Coinage"] if variant == "set12" else []) +
-        ["Difficulty", "Start Stage",
-         "Lives", "Bonus Life", "Invincibility", "Demo Sounds",
-         "Region", "Service Mode"],
+        ["Difficulty", "Start Stage", "Invincibility",
+         "Lives", "Bonus Life", "Demo Sounds", "Region",
+         "Service Mode"],
         composed,
         rotate_default=None)
     return preset
@@ -1517,7 +1535,7 @@ def fireshark_preset(variant="main"):
                      "Green - Beam", "Red - Fire"]),
         # Start Stage / Start Loop (Syl, 2026-12-26): free
         # status bits 16:14 / 18:17 like the sibling games,
-        # non-persistent, right after Turbo Shot (smart). Ten
+        # non-persistent, displayed right after Difficulty. Ten
         # stages (Operation A-J, Toaplan Wiki) overflow the
         # 3-bit stage field, so stage bit 3 rides free status
         # bit 24 (hi_bit), gated to pcb 5 in the HDL.
@@ -1671,14 +1689,18 @@ def vimana_preset(region_default=2):
          "mask": hex((~0x00F7) & 0xFFFFFFFF),
          "defaultval": 0, "value": 4, "value_off": 0},
     ]
+    # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
+    # Start Stage, Start Loop, comfort block, Lives.
+    # Order only, ids unchanged, no Settings migration.
+    _order = ['Difficulty', 'Start Stage', 'Start Loop', 'Auto Bomb', 'Invincibility', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Orientation', 'Service Mode']
+    variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Difficulty", "Start Stage",
-         "Start Loop", "Lives", "Bonus Life", "Allow Continue",
-         "Invincibility", "Auto Bomb", "Demo Sounds", "Region",
-         "Orientation", "Service Mode"],
+        ["Difficulty", "Start Stage", "Start Loop", "Auto Bomb",
+         "Invincibility", "Lives", "Bonus Life", "Allow Continue",
+         "Demo Sounds", "Region", "Orientation", "Service Mode"],
         regions[region_default][1], turbo=False,
         merged_orientation=True)
     return preset

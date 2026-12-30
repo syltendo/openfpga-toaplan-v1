@@ -17,16 +17,18 @@
 // Small life is active: x 0900, y 0780, so pickup keeps the
 // stock window for either simultaneous player.
 //
-// Invincible cannot force the DIP towards the game: Hellfire
-// reads the DSWB port once at boot and caches it in RAM
-// (0x042412 2P / 0x04222c 1P, ROM 0x51e / 0x512), and the death
-// check tests bit 6 of the cached byte (ROM 0x446c / 0x3c00).
-// So the cached word is shadowed at its boot write and bit 6
-// is rewritten through RAM port B while a real game runs with
-// Invincible chosen, and cleared again outside it; the boot
-// cache itself is never substituted, so the warning screen
-// and attract stay stock. The DIP bit is forced 0 in the
-// preset (Service Mode mask), like Fire Shark.
+// Invincible forces DSWB bit 6 at the port in a real game
+// only, like Fire Shark/Zero Wing. First version rewrote
+// bit 6 of the RAM-cached DSWB word through port B, on the
+// false premise that Hellfire caches it once at boot
+// (0x042412 2P / 0x04222c 1P): the copy is in the IRQ4
+// handler and refreshes every VBL, so the CPU write landed
+// after the port-B rewrite and restored bit 6 = 0 before
+// the death check (ROM 0x446c / 0x3c00) -- Invincible never
+// worked on hardware (Syl, 2026-12-30). Forcing at the port
+// lets the game copy the forced bit itself every frame;
+// warning/attract stay stock via the in_game gate. The DIP
+// bit is forced 0 in the preset (Service Mode mask).
 // Substitution is a LEVEL, never gated with cpu_cen (Auto Bomb
 // hardware lesson).
 //============================================================================
@@ -44,11 +46,9 @@ module hellfire_hitbox(
     input  wire [15:0] cpu_dout,
     output wire        subst,
     output wire [15:0] subst_data,
-    output wire        b_req,
-    output wire [13:0] b_addr,
-    output wire [15:0] b_data,
-    input  wire        b_ack
+    output wire        force_inv    // OR into DSWB bit 6
 );
+    assign force_inv = en & inv_setting & in_game;
     // Player extent word addresses (struct+0x18..+0x1e).
     wire [22:0] ext0 = is_1p ? 23'h20df4 : 23'h20ea4; // 41be8/41d48
     wire [22:0] ext1 = is_1p ? 23'h20e24 : 23'h20ed4; // 41c48/41da8
@@ -76,23 +76,10 @@ module hellfire_hitbox(
     assign subst = player_subst | capsule_subst;
     assign subst_data = player_subst ? player_data : capsule_data;
 
-    // Invincible: shadow the boot-cached DSWB word, rewrite
-    // bit 6 through port B (RAM offset word) in a real game.
-    wire [22:0] cache_a = is_1p ? 23'h21116 : 23'h21209;
-    assign b_addr = is_1p ? 14'h1116 : 14'h1209;
-    /* verilator lint_off UNUSEDSIGNAL */
-    reg [15:0] shadow; // bit 6 replaced by want on rewrite
-    /* verilator lint_on UNUSEDSIGNAL */
-    reg shadow_valid, applied;
-    wire want = en & inv_setting & in_game;
-    assign b_req = shadow_valid & (want != applied);
-    assign b_data = {shadow[15:7], want, shadow[5:0]};
-
     wire wr_pulse = cpu_cen & ram_word_wr;
     always @(posedge clk) begin
         if (rst || !en) begin
             active0 <= 0; active1 <= 0;
-            shadow <= 0; shadow_valid <= 0; applied <= 0;
         end else begin
             if (!in_game) begin
                 active0 <= 0; active1 <= 0;
@@ -105,13 +92,6 @@ module hellfire_hitbox(
                 if (wr_pulse && is_p1 && field == 2'd0 &&
                     cpu_dout == 16'h0600)
                     active1 <= setting;
-            end
-            if (wr_pulse && cpu_a == cache_a) begin
-                shadow <= cpu_dout;
-                shadow_valid <= 1;
-                applied <= cpu_dout[6];
-            end else if (b_req && b_ack) begin
-                applied <= want;
             end
         end
     end

@@ -89,12 +89,32 @@ module truxton_weapon(
                      cpu_a <= 23'h040c2f;
     reg [1:0] tpl_seq;   // 1 saw +1c, 2 armed pending, 3 armed active
     reg [19:0] tpl_age;  // ~15 ms at clk_sys 70 MHz
-    assign subst = en && setting != 2'd0 && in_game &&
+    wire subst_raw = en && setting != 2'd0 && in_game &&
                    ram_word_wr && cpu_dout == 16'd0 &&
                    ((tpl_seq == 2'd2 && cpu_a == PENDING) ||
                     (tpl_seq == 2'd3 && cpu_a == ACTIVE));
+    // Hold the substitution for the whole CPU write cycle
+    // (Syl hardware 2026-12-30: respawn always base weapon).
+    // The recogniser advances tpl_seq on the first cpu_cen
+    // sample of the substituted write, which dropped subst
+    // before the work RAM capture edges later in the bus
+    // cycle, so RAM captured the program's zero. The hold
+    // sets on that same edge, is address-matched, and dies
+    // with the write strobe (Auto Bomb level lesson).
+    reg hold;
+    reg [22:0] hold_a;
+    assign subst = subst_raw ||
+                   (hold && en && setting != 2'd0 && in_game &&
+                    ram_word_wr && cpu_a == hold_a &&
+                    cpu_dout == 16'd0);
     assign subst_data = weapon_val;
 
+    // Sample each bus write once: the strobe stays up
+    // across several cpu_cen pulses, and re-sampling the
+    // marker write would disarm the recogniser before the
+    // pending write arrives (2026-12-30).
+    reg wr_seen;
+    wire wr_new = cpu_cen && ram_word_wr && !wr_seen;
     reg [1:0] prev_setting;
     wire setting_changed = setting != prev_setting;
 
@@ -102,11 +122,23 @@ module truxton_weapon(
         if (rst || !en) begin
             tpl_seq      <= 2'd0;
             tpl_age      <= 20'd0;
+            hold         <= 1'b0;
+            hold_a       <= 23'd0;
+            wr_seen      <= 1'b0;
             live_req     <= 1'b0;
             live_data    <= 16'd0;
             prev_setting <= setting;
         end else begin
             prev_setting <= setting;
+            if (!ram_word_wr) begin
+                hold <= 1'b0;
+                wr_seen <= 1'b0;
+            end else if (cpu_cen)
+                wr_seen <= 1'b1;
+            if (subst_raw && wr_new) begin
+                hold   <= 1'b1;
+                hold_a <= cpu_a;
+            end
 
             // Template-copy recognition, struct-consecutive:
             // +0x1c zero, +0x1e marker (0x03f0), pending,
@@ -121,7 +153,7 @@ module truxton_weapon(
                 end else
                     tpl_age <= tpl_age + 20'd1;
             end
-            if (cpu_cen && ram_word_wr && in_struct) begin
+            if (wr_new && in_struct) begin
                 tpl_age <= 20'd0;
                 case (tpl_seq)
                 2'd0: tpl_seq <= (cpu_a == TPL_PRE &&
