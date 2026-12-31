@@ -162,6 +162,23 @@ module tb_fireshark_red;
         end
         shot = 0;
 
+        // Weapon Select substitution (Syl, 2026-12-31): the
+        // program writes zero at respawn but the effective
+        // RAM data is red; the detector is fed ram_data_in,
+        // so P1 must suspend. Strobe held across several
+        // cpu_cen pulses with late bus change: sample-once
+        // must keep red. P2 independently green.
+        @(negedge clk);
+        cpu_a = 24'h0c16e4 >> 1; cpu_dout = 8'h10;
+        ram_wr = 1; cpu_cen = 1;
+        @(negedge clk); cpu_dout = 8'h00;
+        @(negedge clk);
+        ram_wr = 0; cpu_cen = 0;
+        cpu_write(24'h0c1744, 8'h08); vblank;
+        expect_red(1, 0, "substituted red P1, held strobe");
+        cpu_write(24'h0c16e4, 8'h00); vblank;
+        expect_red(0, 0, "blue after held strobe");
+
         if( errors == 0 ) $display("PASS tb_fireshark_red");
         else $display("FAIL tb_fireshark_red: %0d errors", errors);
         $finish;

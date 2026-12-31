@@ -122,6 +122,23 @@ module tb_truxton_blue;
         write_word(PENDING, 8'h00); check(1'b1, "template pending");
         write_word(ACTIVE, 8'h00);  check(1'b0, "template active");
 
+        // Weapon Select substitution (Syl, 2026-12-31): the
+        // program writes zero at respawn but the effective
+        // RAM data is blue; the detector is fed ram_data_in,
+        // so it must suspend. Modelled here by driving the
+        // effective value, with the strobe held across
+        // several cpu_cen pulses and the bus data changing
+        // late in the cycle: sample-once must keep blue.
+        @(negedge clk);
+        cpu_a = ACTIVE; cpu_dout = 8'h10;
+        ram_wr = 1; cpu_cen = 1;
+        @(negedge clk); cpu_dout = 8'h00;  // late bus change
+        @(negedge clk);
+        ram_wr = 0; cpu_cen = 0;
+        check(1'b1, "substituted blue, held strobe");
+        // Next real write still lands after the strobe drops.
+        write_word(ACTIVE, 8'h08); check(1'b0, "green after held");
+
         if( errors == 0 ) $display("PASS tb_truxton_blue");
         else $display("FAIL tb_truxton_blue: %0d errors", errors);
         $finish;

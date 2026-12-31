@@ -2475,8 +2475,14 @@ vimana_autobomb u_vimana_autobomb(
 // Smart-Turbo weapon snoops (see the fs_1p/turbo_suspend
 // ports above and fireshark_red / truxton_blue in
 // hdl/truxton_turbo.v). Observation only: nothing here feeds
-// back into the game logic.
+// back into the game logic. The detectors snoop ram_data_in,
+// the effective write data after every substitution mux
+// below, not raw cpu_dout: Weapon Select's template
+// substitution writes the chosen hold weapon while the
+// program writes zero, and smart Turbo must follow the
+// weapon actually equipped (Syl hardware 2026-12-31).
 wire fs_red_p1, fs_red_p2, truxton_blue_w;
+wire [15:0] ram_data_in;  // assigned at the substitution mux below
 assign turbo_suspend_p1 = fs_red_p1 | truxton_blue_w;
 assign turbo_suspend_p2 = fs_red_p2 | truxton_blue_w;
 fireshark_red u_fireshark_red(
@@ -2487,7 +2493,7 @@ fireshark_red u_fireshark_red(
     .cpu_cen  ( clk_10M                  ),
     .ram_wr   ( ram_cs & !cpu_rw & !cpu_lds_n ),
     .cpu_a    ( cpu_a[23:1]              ),
-    .cpu_dout ( cpu_dout[7:0]            ),
+    .cpu_dout ( ram_data_in[7:0]          ),
     .vbl      ( vbl                      ),
     .red_p1   ( fs_red_p1                ),
     .red_p2   ( fs_red_p2                )
@@ -2499,7 +2505,7 @@ truxton_blue u_truxton_blue(
     .cpu_cen  ( clk_10M                  ),
     .ram_wr   ( ram_cs & !cpu_rw & !cpu_lds_n ),
     .cpu_a    ( cpu_a[23:1]              ),
-    .cpu_dout ( cpu_dout[7:0]            ),
+    .cpu_dout ( ram_data_in[7:0]          ),
     .blue     ( truxton_blue_w           )
 );
 reg  stage_arm;
@@ -2763,7 +2769,7 @@ demonsworld_stage u_demonsworld_stage(
     .b_ack         ( dw_b_ack                 ),
     .in_game       ( demonsworld_in_game      )
 );
-wire [15:0] ram_data_in = autobomb_subst ? autobomb_subst_data :
+assign ram_data_in = autobomb_subst ? autobomb_subst_data :
                           fsab_subst ? fsab_subst_data :
                           fs_hitbox_subst ? fs_hitbox_subst_data :
                           fs_weapon_subst ? fs_weapon_subst_data :

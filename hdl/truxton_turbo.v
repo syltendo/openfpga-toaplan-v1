@@ -190,8 +190,17 @@ localparam [23:1] ADDR_P1_1P = 23'h060972;  // 0x0c12e4
 
 reg raw_p1, raw_p2;
 reg vbl_z;
+reg wr_seen;
 
-wire wr = en & cpu_cen & ram_wr;
+// cpu_dout is the effective RAM write data (ram_data_in in
+// toaplan_v1), not the raw CPU output: a Weapon Select
+// template substitution writes the chosen weapon while the
+// program writes zero, and the detector must follow the
+// weapon actually equipped (Syl hardware 2026-12-31).
+// Sample once per bus write: the strobe spans several
+// cpu_cen pulses and re-sampling late in the cycle can
+// overwrite the flag with end-of-cycle bus data.
+wire wr = en & cpu_cen & ram_wr & !wr_seen;
 wire wr_p1 = wr & (cpu_a == (fs_1p ? ADDR_P1_1P : ADDR_P1_2P));
 wire wr_p2 = wr & ~fs_1p & (cpu_a == ADDR_P2_2P);
 
@@ -202,7 +211,10 @@ always @(posedge clk) begin
         red_p1 <= 1'b0;
         red_p2 <= 1'b0;
         vbl_z  <= 1'b0;
+        wr_seen <= 1'b0;
     end else begin
+        if( !ram_wr ) wr_seen <= 1'b0;
+        else if( cpu_cen ) wr_seen <= 1'b1;
         if( wr_p1 ) raw_p1 <= cpu_dout[4];
         if( wr_p2 ) raw_p2 <= cpu_dout[4];
         vbl_z <= vbl;
@@ -281,11 +293,24 @@ module truxton_blue(
 // Active-weapon word address (byte addr 0x081842 >> 1).
 localparam [23:1] ADDR_ACTIVE = 23'h040c21;
 
+// cpu_dout is the effective RAM write data (ram_data_in in
+// toaplan_v1), not the raw CPU output: a Weapon Select
+// template substitution writes the chosen weapon while the
+// program writes zero, and the detector must follow the
+// weapon actually equipped (Syl hardware 2026-12-31).
+// Sample once per bus write, as in fireshark_red above.
+reg wr_seen;
 always @(posedge clk) begin
-    if( rst )
+    if( rst ) begin
         blue <= 1'b0;
-    else if( en & cpu_cen & ram_wr & (cpu_a == ADDR_ACTIVE) )
-        blue <= cpu_dout[4];
+        wr_seen <= 1'b0;
+    end else begin
+        if( !ram_wr ) wr_seen <= 1'b0;
+        else if( cpu_cen ) wr_seen <= 1'b1;
+        if( en & cpu_cen & ram_wr & !wr_seen &
+            (cpu_a == ADDR_ACTIVE) )
+            blue <= cpu_dout[4];
+    end
 end
 
 endmodule
