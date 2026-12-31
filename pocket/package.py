@@ -197,6 +197,28 @@ def two_p_controls():
                         for n, v in opts]}
 
 
+def vehicle_speed(name):
+    """Ship/Plane Speed (Syl, 2026-12-31): persistent
+    live multiplier on the current movement speed, speed
+    capsules included. Original (default) / +25% / +50% on
+    free status bits 29:28, new id 28 in every game that
+    carries it, so saved settings need no migration: the
+    absent id defaults to Original and every existing id and
+    option index is unchanged. Comfort block after Hitbox
+    before Lives. Out Zone is isolated (no scalar speed
+    field; see hdl/toaplan_speed.v). See
+    hdl/toaplan_speed.v."""
+    opts = [("Original (default)", 0), ("+25%", 1 << 28),
+            ("+50%", 1 << 29)]
+    return {"name": name, "id": 28, "type": "list",
+            "enabled": True, "persist": True,
+            "address": "0xfb000000",
+            "mask": hex((~((1 << 28) | (1 << 29))) & 0xFFFFFFFF),
+            "defaultval": 0, "value": 0,
+            "options": [{"name": n, "value": hex(v)}
+                        for n, v in opts]}
+
+
 def orientation():
     """Orientation (Syl, 2026-12-27): Flip Screen + Rotate
     screen merged everywhere vertical, like Truxton. Status
@@ -737,6 +759,25 @@ def validate_interact_preset(preset, expected_order, composed,
                      "(Truxton), 12 (Fire Shark) or 6 "
                      "(Hellfire/Zero Wing), "
                      "Normal by default")
+    # Ship/Plane Speed (Syl, 2026-12-31): persistent
+    # live multiplier, status bits 29:28, id 28, Original
+    # default. Only games with a speed power-up carry it.
+    speed = next((by_name[n] for n in
+                  ("Ship Speed", "Plane Speed")
+                  if n in by_name), None)
+    if speed is not None and (
+            speed["id"] != 28 or speed["type"] != "list" or
+            speed["address"] != "0xfb000000" or
+            not speed["persist"] or speed["defaultval"] != 0 or
+            speed["value"] != 0 or
+            [o["name"] for o in speed["options"]] !=
+            ["Original (default)", "+25%", "+50%"] or
+            [int(o["value"], 16) for o in speed["options"]] !=
+            [0, 1 << 28, 1 << 29] or
+            int(speed["mask"], 16) !=
+            (~((1 << 28) | (1 << 29))) & 0xFFFFFFFF):
+        sys.exit("Ship/Plane Speed must be the persistent "
+                 "id-28 status bits 29:28 list, Original default")
     # Weapon Select (Truxton Syl, 2026-12-26, renamed
     # 2026-12-30; Fire Shark added 2026-12-30):
     # non-persistent status bits 22:21 list, Original by
@@ -949,9 +990,10 @@ def truxton_preset():
     # Hitbox order (Syl, 2026-12-29): Hitbox sits in the
     # comfort block, Weapon Assist / Weapon Select / Hitbox / Lives,
     # as in Gradius/Salamander. Order only, ids unchanged.
+    variables.append(vehicle_speed("Ship Speed"))
     _order = ["Coinage", "Difficulty", "Start Stage",
               "Start Loop", "Weapon Assist", "Weapon Select", "Hitbox",
-              "Lives", "Bonus Life", "Allow Continue",
+              "Ship Speed", "Lives", "Bonus Life", "Allow Continue",
               "Demo Sounds", "Region", "Orientation",
               "Service / DIP Display"]
     variables.sort(key=lambda v: _order.index(v["name"]))
@@ -1161,7 +1203,8 @@ def hellfire_preset(variant="main"):
     # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
     # Start Stage, Start Loop, comfort block, Lives.
     # Order only, ids unchanged, no Settings migration.
-    _order = ['Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Hitbox', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
+    variables.append(vehicle_speed("Ship Speed"))
+    _order = ['Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Hitbox', 'Ship Speed', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
     variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -1169,7 +1212,8 @@ def hellfire_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Difficulty", "Start Stage", "Start Loop",
-             "Turbo Shot", "Hitbox", "Lives", "Bonus Life",
+             "Turbo Shot", "Hitbox", "Ship Speed", "Lives",
+             "Bonus Life",
              "Allow Continue", "Demo Sounds", "Region",
              "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
@@ -1178,7 +1222,8 @@ def hellfire_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Difficulty", "Start Stage", "Start Loop",
-             "Turbo Shot", "Hitbox", "Lives", "Bonus Life",
+             "Turbo Shot", "Hitbox", "Ship Speed", "Lives",
+             "Bonus Life",
              "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
             rotate_default=None)  # horizontal: no Rotate entry
@@ -1325,7 +1370,8 @@ def zerowing_preset(variant="main"):
     # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
     # Start Stage, Start Loop, comfort block, Lives.
     # Order only, ids unchanged, no Settings migration.
-    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Disable Red Flash', 'Hitbox', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
+    variables.append(vehicle_speed("Ship Speed"))
+    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Disable Red Flash', 'Hitbox', 'Ship Speed', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
     variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -1333,7 +1379,8 @@ def zerowing_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Coinage", "Difficulty", "Start Stage", "Start Loop",
-             "Turbo Shot", "Disable Red Flash", "Hitbox", "Lives",
+             "Turbo Shot", "Disable Red Flash", "Hitbox",
+             "Ship Speed", "Lives",
              "Bonus Life", "Allow Continue", "Demo Sounds",
              "Region", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
@@ -1342,7 +1389,8 @@ def zerowing_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Coinage", "Difficulty", "Start Stage", "Start Loop",
-             "Turbo Shot", "Disable Red Flash", "Hitbox", "Lives",
+             "Turbo Shot", "Disable Red Flash", "Hitbox",
+             "Ship Speed", "Lives",
              "Bonus Life", "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
             rotate_default=None)
@@ -1608,9 +1656,10 @@ def fireshark_preset(variant="main"):
     # Hitbox sit in the comfort block after Start Stage /
     # Start Loop and before Lives, as in Gradius/Salamander.
     # Order only, ids unchanged.
+    variables.append(vehicle_speed("Plane Speed"))
     _order = ["Difficulty", "Start Stage", "Start Loop",
               "Weapon Assist", "Weapon Select", "Hitbox",
-              "Lives", "Bonus Life",
+              "Plane Speed", "Lives", "Bonus Life",
               "Allow Continue", "Demo Sounds", "Region",
               "Region Notice", "Orientation", "Service Mode"]
     variables.sort(key=lambda v: _order.index(v["name"]))
@@ -1618,7 +1667,7 @@ def fireshark_preset(variant="main"):
                            "messages": None}}
     base = ["Difficulty", "Start Stage", "Start Loop",
             "Weapon Assist", "Weapon Select", "Hitbox",
-            "Lives",
+            "Plane Speed", "Lives",
             "Bonus Life", "Allow Continue",
             "Demo Sounds"]
     tail = ["Orientation", "Service Mode"]
@@ -2999,7 +3048,8 @@ def main():
         "Vimana and Rally Bike, plus alternatives. No ROMs "
         "are included.\n\n"
         "Core Settings include, depending on the game, "
-        "Weapon Assist, Auto Bomb, Hitbox, Orientation, "
+        "Weapon Assist, Auto Bomb, Hitbox, Ship Speed, "
+        "Orientation, "
         "and Start Stage / Start Loop.\n\n"
         "Based on Erin Olafson's (va7deo) MiSTer core, "
         "built on Jotego's jtframe. Platform banner by "

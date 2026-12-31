@@ -146,6 +146,13 @@ module toaplan_v1
     // inactive pad by the snooped turn bit instead of
     // using Cocktail, which would flip the picture.
     input  wire        rally_dual,
+    // Ship/Plane Speed (Syl, 2026-12-31): persistent
+    // status bits 29:28, Original/+25%/+50% live multiplier
+    // on the current movement speed, capsules included.
+    // Only games with a speed power-up carry the setting;
+    // setting 3 (uncovered-bit leak) decodes as Original.
+    // See toaplan_speed.v.
+    input  wire [1:0]  vehicle_speed,
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -538,6 +545,11 @@ wire cpu_halted_n;  // Halt output
 wire [15:0] cpu_dout;
 wire [23:0] cpu_a /* synthesis keep */;
 reg  [15:0] cpu_din;
+// Ship Speed movement-read substitution (Zero Wing /
+// Hellfire, toaplan_speed below): declared here for the
+// cpu_din mux, driven by the module at the main RAM.
+wire        speed_rd_subst;
+wire [15:0] speed_rd_data;
 
 // CPU inputs
 reg  dtack_n;    // Data transfer ack (always ready)
@@ -602,7 +614,8 @@ always @ (posedge clk_sys) begin
         // add dsp_ctrl_cs to cpu_din
         // select cpu data input based on what is active
         cpu_din <= prog_rom_cs ? prog_rom_data :
-            ram_cs ? ram_dout :
+            ram_cs ? (speed_rd_subst ? speed_rd_data
+                                     : ram_dout) :
             tile_palette_cs ?  tile_palette_cpu_dout :
             sprite_palette_cs ?  sprite_palette_cpu_dout :
             shared_ram_cs ? cpu_shared_dout :
@@ -2653,6 +2666,31 @@ hellfire_hitbox u_hellfire_hitbox(
  .ram_word_wr(ram_word_wr),.cpu_a(cpu_a[23:1]),.cpu_dout(cpu_dout),
  .subst(hf_hitbox_subst),.subst_data(hf_hitbox_subst_data),
  .force_inv(hf_force_inv));
+// Ship/Plane Speed (Syl, 2026-12-31): one module,
+// per-pcb speed-field decode; write substitution for
+// Truxton/Fire Shark, movement-read substitution for
+// Zero Wing/Hellfire. See toaplan_speed.v.
+wire speed_subst; wire [15:0] speed_subst_data;
+// speed_rd_subst / speed_rd_data declared at cpu_din.
+wire speed_b_req; wire [13:0] speed_b_addr;
+wire [15:0] speed_b_data; wire speed_b_ack;
+wire speed_in_game = (pcb == pcb_zero_wing) ? zerowing_in_game :
+                     (pcb == pcb_hellfire)  ? hellfire_in_game :
+                     (pcb == pcb_truxton)   ? truxton_in_game :
+                     (pcb == pcb_fire_shark) ? fireshark_in_game :
+                     1'b0;
+toaplan_speed u_toaplan_speed(
+ .clk(clk_sys),.rst(reset),.pcb(pcb),.fs_1p(fs_1p),
+ .zw_1p(zw_1p),.hf_1p(hf_1p),.setting(vehicle_speed),
+ .in_game(speed_in_game),.cpu_cen(clk_10M),
+ .ram_word_wr(ram_word_wr),.prog_rom_cs(prog_rom_cs),
+ .ram_cs(ram_cs),.cpu_rw(cpu_rw),.cpu_as_n(cpu_as_n),
+ .cpu_a(cpu_a[23:1]),.cpu_dout(cpu_dout),
+ .ram_dout(ram_dout),.subst(speed_subst),
+ .subst_data(speed_subst_data),.rd_subst(speed_rd_subst),
+ .rd_data(speed_rd_data),.b_req(speed_b_req),
+ .b_addr(speed_b_addr),.b_data(speed_b_data),
+ .b_ack(speed_b_ack));
 // Out Zone Start Stage / Start Loop (Syl, 2026-12-26):
 // checkpoint/stage/loop/music are seeded through RAM port
 // B on the start handler's state write (no debug word to
@@ -2769,7 +2807,8 @@ demonsworld_stage u_demonsworld_stage(
     .b_ack         ( dw_b_ack                 ),
     .in_game       ( demonsworld_in_game      )
 );
-assign ram_data_in = autobomb_subst ? autobomb_subst_data :
+assign ram_data_in = speed_subst ? speed_subst_data :
+                          autobomb_subst ? autobomb_subst_data :
                           fsab_subst ? fsab_subst_data :
                           fs_hitbox_subst ? fs_hitbox_subst_data :
                           fs_weapon_subst ? fs_weapon_subst_data :
@@ -2866,12 +2905,23 @@ assign      fs_weapon_b_ack = fs_weapon_b_req && !stage_b_wr &&
                            !oz_b_ack && !fs_b_req && !vm_b_ack &&
                            !dw_b_ack && !fs_hitbox_b_ack &&
                            !hitbox_b_ack && !zw_hitbox_b_ack;
+// Speed live/restore writes take the port last: they only
+// run on a setting change (menu open, game paused) or at
+// game end, and simply wait out any seed sequence.
+assign      speed_b_ack = speed_b_req && !stage_b_wr &&
+                          stage_bseq == 3'd0 && !weapon_live_ack &&
+                          !autobomb_ack && !fsab_ack && !vmab_ack &&
+                          !oz_b_ack && !fs_b_req && !vm_b_ack &&
+                          !dw_b_ack && !hitbox_b_ack &&
+                          !zw_hitbox_b_ack && !fs_hitbox_b_ack &&
+                          !fs_weapon_b_ack;
 wire        port_b_wr   = stage_b_wr || weapon_live_ack || hitbox_b_ack || fs_hitbox_b_ack ||
                           zw_hitbox_b_ack ||
                           autobomb_ack || fsab_ack || vmab_ack ||
                           oz_b_ack || fs_b_req || vm_b_ack || dw_b_ack ||
-                          fs_weapon_b_ack;
-wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
+                          fs_weapon_b_ack || speed_b_ack;
+wire [13:0] port_b_addr = speed_b_ack ? speed_b_addr :
+                          autobomb_ack ? 14'h0c1d :
                           fsab_ack ? fsab_addr :
                           vmab_ack ? vmab_addr :
                           weapon_live_ack ? 14'h0c20 :
@@ -2884,7 +2934,8 @@ wire [13:0] port_b_addr = autobomb_ack ? 14'h0c1d :
                           fs_weapon_b_ack ? fs_weapon_b_addr :
                           hitbox_b_ack ? hitbox_b_addr :
                           stage_b_addr;
-wire [15:0] port_b_data = autobomb_ack ? autobomb_data :
+wire [15:0] port_b_data = speed_b_ack ? speed_b_data :
+                          autobomb_ack ? autobomb_data :
                           fsab_ack ? fsab_data :
                           vmab_ack ? vmab_data :
                           weapon_live_ack ? weapon_live_data :

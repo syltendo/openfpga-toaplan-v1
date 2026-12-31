@@ -674,6 +674,10 @@ toaplan_v1 u_core(
     // gates whichever pad is not up. Live, no reboot;
     // leaked 1 on other games is inert (pcb-gated).
     .rally_dual       ( status[27]       ),
+    // Ship/Plane Speed: persistent status bits
+    // 29:28, Original/+25%/+50% live, no reboot. Games
+    // without the setting leak 3, decoded as Original.
+    .vehicle_speed    ( status[29:28]    ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),

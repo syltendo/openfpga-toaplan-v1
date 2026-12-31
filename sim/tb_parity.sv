@@ -425,4 +425,70 @@ module tb_parity(
                      dut.u_core.fs_b_data);
     end
 `endif
+
+`ifdef SPEED_LOG
+    // Ship/Plane Speed bench (2026-12-31): log rising edges
+    // of the speed substitutions and every program write to
+    // a player speed field, so the movement-read scaling
+    // (Zero Wing/Hellfire) and write scaling (Truxton/Fire
+    // Shark) are directly readable against in_game.
+    reg speed_rd_z = 1'b0;
+    reg speed_arm_z = 1'b0;
+    integer speed_arm_count = 0;
+    reg speed_wr_z = 1'b0;
+    integer speed_rd_count = 0;
+    integer speed_wr_count = 0;
+    always @(posedge CLK_50M) begin
+        speed_rd_z <= dut.u_core.speed_rd_subst;
+        speed_arm_z <= dut.u_core.u_toaplan_speed.armed &&
+                       dut.u_core.ram_cs && dut.u_core.cpu_rw &&
+                       !dut.u_core.cpu_as_n;
+        if (t_done && dut.u_core.u_toaplan_speed.armed &&
+            dut.u_core.ram_cs && dut.u_core.cpu_rw &&
+            !dut.u_core.cpu_as_n && !speed_arm_z) begin
+            speed_arm_count <= speed_arm_count + 1;
+            if (speed_arm_count < 20)
+                $display("SPEEDARM frame=%0d rd %h stock=%0d in_game=%b subst=%b n=%0d",
+                         frames_after_dl, dut.u_core.cpu_a,
+                         dut.u_core.ram_dout,
+                         dut.u_core.speed_in_game,
+                         dut.u_core.speed_rd_subst,
+                         speed_arm_count);
+        end
+        speed_wr_z <= dut.u_core.speed_subst;
+        if (t_done && dut.u_core.speed_rd_subst && !speed_rd_z) begin
+            speed_rd_count <= speed_rd_count + 1;
+            if (speed_rd_count < 40 || speed_rd_count % 500 == 0)
+                $display("SPEED frame=%0d rd %h stock=%0d scaled=%0d in_game=%b n=%0d",
+                         frames_after_dl, dut.u_core.cpu_a,
+                         dut.u_core.ram_dout,
+                         dut.u_core.speed_rd_data,
+                         dut.u_core.speed_in_game,
+                         speed_rd_count);
+        end
+        if (t_done && dut.u_core.speed_subst && !speed_wr_z) begin
+            speed_wr_count <= speed_wr_count + 1;
+            if (speed_wr_count < 40 || speed_wr_count % 500 == 0)
+                $display("SPEED frame=%0d wr %h stock=%0d scaled=%0d in_game=%b n=%0d",
+                         frames_after_dl, dut.u_core.cpu_a,
+                         dut.u_core.cpu_dout,
+                         dut.u_core.speed_subst_data,
+                         dut.u_core.speed_in_game,
+                         speed_wr_count);
+        end
+    end
+`endif
+
+`ifdef DEBUG_LOG
+    integer dbg_cyc = 0;
+    always @(posedge CLK_50M) begin
+        dbg_cyc <= dbg_cyc + 1;
+        if (dbg_cyc % 5000000 == 0)
+            $display("DBG cyc=%0d done=%b reset=%b cpu_a=%h as_n=%b rw=%b dtack=%b crtc0=%h crtc2=%h vbl=%b frames=%0d",
+                     dbg_cyc, t_done, dut.core_reset, dut.u_core.cpu_a,
+                     dut.u_core.cpu_as_n, dut.u_core.cpu_rw,
+                     dut.u_core.dtack_n, dut.u_core.crtc[0],
+                     dut.u_core.crtc[2], dut.u_core.vbl, frames_after_dl);
+    end
+`endif
 endmodule
