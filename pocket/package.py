@@ -33,7 +33,7 @@ import zipfile
 PLATFORM = "toaplan1"
 CORE = "syltendo.Toaplan V1"
 VERSION = "0.2.0"
-DATE = "2026-12-30"
+DATE = "2026-12-31"
 
 
 def dumps(obj):

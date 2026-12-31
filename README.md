@@ -17,6 +17,8 @@ Unzip the release at the root of your Pocket SD card. No ROMs are included. Your
 
 The platform image is by **dyreschlock**, used with his permission and credited to him. Thank you!
 
+If you are updating from v0.1.0, three ROMs are new: `rallybik.rom`, `outzoneh.rom` and `hellfire1.rom`. Please also check each game's settings once after updating: several lists were renamed or reordered since v0.1.0, so a saved choice may not point where you expect.
+
 ## Controls
 
 Coin is on Select and Start is on Start in every game.
@@ -41,7 +43,7 @@ A few additions of mine, all off by default:
 - **Turbo Shot** (Out Zone, Hellfire, Zero Wing): holding Shot pulses it about 11.5 times a second. The second button is never pulsed.
 - **Turbo Shot (smart)** (Truxton, Fire Shark and alternatives): same idea, but the pulsing suspends itself while a weapon needs Shot held steady — Truxton's blue homing weapon and Fire Shark's red flamethrower — and resumes with the other weapons.
 - **Start Stage** and **Start Loop** (Truxton, Hellfire, Out Zone, Zero Wing (both versions), Fire Shark and its Same! Same! Same! and Korea alternatives, Vimana (World) and Vimana (JP); Demon's World and its sets have Start Stage only, since the game has no loop counter): start at any stage — Truxton's five (1 Blue, Yellow, Red; 2 Orchid and Purple; 3 Poison Asteroid; 4 Galaxy Pool; 5 Magman Asteroid), Hellfire's six (1 Hoggr; 2 Qat; 3 Syrinx; 4 Lodur; 5 Urd; 6 Pholus), Out Zone's seven (plain numbers; the game has no stage names), Zero Wing's eight (1 Natols; 2 Legrous; 3 Pleades; 4 Aquese; 5 Submarine Tunnel; 6 Barricade Zone; 7 Bellon; 8 Gerbarra), Fire Shark's ten (1 Operation A through 10 Operation J), Vimana's six (plain numbers) or Demon's World's ten (plain numbers) — and loops 1 to 3 where the game loops, at the difficulty a played-through game would have reached. These settings are not saved: every launch starts at Stage 1, Loop 1 unless you change them again. Changing them reboots the game to its original warning and title screens; insert a credit and press Start as usual, and the game begins at the chosen stage and loop.
-- **Weapon Select** (Truxton, Fire Shark and alternatives): Original (the default, nothing changes), then the three weapons by colour — Truxton: Red - Power Shot, Green - Truxton Beam, Blue - Thunder Laser; Fire Shark: Blue - Spread Shot, Green - Beam, Red - Fire. Choosing a colour switches your weapon immediately in game, exactly like picking up a capsule, so your power level is kept (on Fire Shark both players switch); every new life then starts with that weapon at level 1, which combines well with Start Stage for practice. Capsules still work normally during a life. This setting is not saved: every launch starts on Original unless you change it again.
+- **Weapon Select** (Truxton, Fire Shark and alternatives): Original (the default, nothing changes), then the three weapons by colour — Truxton: Red - Power Shot, Green - Truxton Beam, Blue - Thunder Laser; Fire Shark: Blue - Spread Shot, Green - Beam, Red - Fire. Choosing a colour switches your weapon immediately in game, exactly like picking up a capsule, so your power level is kept (on Fire Shark both players switch); Capsules still work normally during a life. After a death you return with the base weapon, as on the arcade board, even though the menu still shows your choice. This setting is not saved: every launch starts on Original unless you change it again.
 - **Invincibility** (every game except Truxton, the Fire Shark family, Zero Wing and Hellfire): the board's no-death debug switch, under one clear name.
 - **Hitbox** (Truxton, Hellfire, Fire Shark and its Same! Same! Same! and Korea alternatives, and Zero Wing): Normal (the default), Small or Invincible. Small shrinks the ship's collision window from the next life on — Truxton 22x23 to 10x11 pixels, Hellfire 24x12 to 12x6, Fire Shark and Korea harder 24x16 to 12x8, Same! Same! Same! and Korea easier 24x12 to 12x6, Zero Wing 16x10 to 8x5 — with capsule pickup kept at its original window; Invincible is the no-death debug switch.
 - **Auto Bomb** (Truxton, Fire Shark, Out Zone and Vimana, alternatives included): a hit that would kill you fires a bomb from your stock instead, with a short grace window so the next bullet cannot finish you before the bomb clears the screen. With no bombs left, or while Invincibility (Truxton/Fire Shark/Zero Wing/Hellfire: Hitbox on Invincible) is on, nothing changes. On Truxton, Fire Shark and Out Zone it shares the **Weapon Assist** setting with Turbo Shot (Off, Turbo Shot, Auto Bomb, or Both); Vimana keeps a plain Auto Bomb toggle.
@@ -54,7 +56,7 @@ Pressing **R** pauses any game: the picture freezes, slightly dimmed, and the so
 
 ## Known limits
 
-I tested the games on my own Pocket, but not every alternative, region and setting through a full playthrough, and I can't guarantee everything works perfectly through every game.
+I tested the games on my own Pocket, but Rally Bike docked two-player is not tested yet, and not every alternative, region and setting through a full playthrough. Weapon Select switches your weapon immediately, but after a death you return with the base weapon, as on the arcade board, even though the menu still shows your choice. I can't guarantee everything works perfectly through every game.
 
 ## Credits and licence
 
