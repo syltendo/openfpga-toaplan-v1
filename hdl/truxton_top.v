@@ -177,10 +177,11 @@ wire signed [15:0] audio_game;
 // vertical games stay upright (or in TATE) while paused.
 wire        osd_shown;
 wire        btn_paused;
+wire        speed_feedback_dim;
 wire [23:0] rgb;
 pause_dim u_pause_dim(
     .menu    ( osd_shown  ),
-    .dim75   ( btn_paused ),
+    .dim75   ( btn_paused | speed_feedback_dim ),
     .rgb_in  ( rgb_game   ),
     .rgb_out ( rgb        )
 );
@@ -477,18 +478,15 @@ truxton_reset u_reset(
     .reset      ( game_reset     )
 );
 
-// Button pause on R (Syl, 2026-12-26), every game and
-// alternative. Pause is a declared input (pad_trig_r) after
-// Coin/Start: id 4 in the two-button games, id 5 in Vimana
-// and Demon's World (Rapid Shot on X takes id 2 there), so
-// the button map routes R to joystick bit 8 or 9
-// respectively (0xF5FF01 / 0x5FF201 in pocket/package.py).
-// Either pad pauses (handheld, docked pad 2); R itself never
-// reaches the game (joy0/joy1 carry buttons in bits 7:4
-// only). A saved remap covering the older ids leaves the new
-// Pause id on its R default. Menu-open presses are ignored
-// and a reset clears the pause (toaplan_pause), so a
-// settings-change reboot from the menu boots running.
+// Button pause: R in games without Ship/Plane Speed, X in
+// the speed games so L/R can step the speed live (Syl,
+// 2027-01-01). X is free in Truxton, Fire Shark, Zero Wing
+// and Hellfire; Vimana and Demon's World keep Rapid Shot on
+// X and Pause on R. Pause is id 4 in two-button/speed games
+// and id 5 in Vimana/Demon's World, routed to joystick bit
+// 8 or 9 by the button map. Either pad pauses; the pause
+// button never reaches the game. Menu-open presses are
+// ignored and a reset clears the pause.
 wire pause_btn = (pcb == 4'd6 || pcb == 4'd8) ?
     (joystick1[9] | joystick2[9]) :
     (joystick1[8] | joystick2[8]);
@@ -561,12 +559,29 @@ truxton_turbo u_vimana_rapid_b(
     .held       ( (pcb == 4'd6) & joy1[6] & ~osd_shown & ~btn_paused ),
     .active     ( vimana_rapid_b )
 );
+wire speed_game = pcb == 4'd0 || pcb == 4'd3 ||
+                  pcb == 4'd4 || pcb == 4'd5;
+wire [1:0] vehicle_speed_live;
+toaplan_speed_control u_speed_control(
+    .clk        ( clk_sys ),
+    .rst        ( game_reset ),
+    .en         ( speed_game ),
+    .osd_shown  ( osd_shown ),
+    .frame_tick ( frame_tick ),
+    .menu_level ( status[29:28] ),
+    .down_btn   ( joystick1[6] | joystick2[6] ),
+    .up_btn     ( joystick1[7] | joystick2[7] ),
+    .level      ( vehicle_speed_live ),
+    .feedback_dim ( speed_feedback_dim )
+);
 wire [15:0] joy0_src = (pcb == 4'd6) ?
     { joy0[15:7], 1'b0, joy0[5], joy0[4] | vimana_rapid_a,
-      joy0[3:0] } : joy0;
+      joy0[3:0] } :
+    speed_game ? { joy0[15:8], 2'b00, joy0[5:0] } : joy0;
 wire [15:0] joy1_src = (pcb == 4'd6) ?
     { joy1[15:7], 1'b0, joy1[5], joy1[4] | vimana_rapid_b,
-      joy1[3:0] } : joy1;
+      joy1[3:0] } :
+    speed_game ? { joy1[15:8], 2'b00, joy1[5:0] } : joy1;
 
 wire [15:0] joy0_core, joy1_core;
 truxton_turbo_gate u_turbo_a(
@@ -674,10 +689,9 @@ toaplan_v1 u_core(
     // gates whichever pad is not up. Live, no reboot;
     // leaked 1 on other games is inert (pcb-gated).
     .rally_dual       ( status[27]       ),
-    // Ship/Plane Speed: persistent status bits
-    // 29:28, Original/+25%/+50% live, no reboot. Games
-    // without the setting leak 3, decoded as Original.
-    .vehicle_speed    ( status[29:28]    ),
+    // Ship/Plane Speed: persistent menu bits 29:28 set
+    // the starting level; L/R step it live in speed games.
+    .vehicle_speed    ( vehicle_speed_live ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),

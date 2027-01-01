@@ -1835,7 +1835,7 @@ MRA = """<misterromdescription>
         <dip name="Region" bits="16,17,18" ids="Japan,USA (Romstar),Europe,Europe,USA,USA,Europe,Europe"/>
     </switches>
 
-    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Speed Down,Speed Up,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,L,R,X,Start"/>
 
     <rom index="1">
         <part>04</part>
@@ -1985,7 +1985,7 @@ MRA_HELLFIRE = """<misterromdescription>
         <dip name="Region" bits="16,17" ids="Japan,USA,Europe,Europe"/>
     </switches>
 
-    <buttons names="Shot,Shot Direction,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Shot Direction,Speed Down,Speed Up,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,L,R,X,Start"/>
 
     <rom index="1">
         <part>03</part>
@@ -2085,7 +2085,7 @@ MRA_ZEROWING = """<misterromdescription>
         <dip name="Region" bits="17" ids="USA,Europe"/>
     </switches>
 
-    <buttons names="Shot,Beam/Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Beam/Bomb,Speed Down,Speed Up,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,L,R,X,Start"/>
 
     <rom index="1">
         <part>00</part>
@@ -2188,7 +2188,7 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="Region" bits="17,18" ids="USA (Romstar),Europe,USA"/>
     </switches>
 
-    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Speed Down,Speed Up,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,L,R,X,Start"/>
 
     <rom index="1">
         <part>05</part>
@@ -2654,6 +2654,27 @@ INPUT = {
     }
 }
 
+def speed_input(second):
+    """Speed games: L/R step Ship/Plane Speed live and X
+    pauses (Syl, 2027-01-01). X is free in Truxton, Fire
+    Shark, Zero Wing and Hellfire. Coin/Start keep declared
+    ids 5/6 for docked pad 2; button map 0xF25401 routes
+    ids 0..4 to B/A/L/R/X."""
+    return {"input": {"magic": "APF_VER_1", "controllers": [{
+        "type": "default", "mappings": [
+            {"id": 0, "name": "Shot", "key": "pad_btn_b"},
+            {"id": 1, "name": second, "key": "pad_btn_a"},
+            {"id": 2, "name": "Speed Down", "key": "pad_trig_l"},
+            {"id": 3, "name": "Speed Up", "key": "pad_trig_r"},
+            {"id": 4, "name": "Pause", "key": "pad_btn_x"},
+            {"id": 5, "name": "Coin", "key": "pad_btn_select"},
+            {"id": 6, "name": "Start", "key": "pad_btn_start"},
+        ]}]}}
+
+INPUT_SPEED = speed_input("Bomb")
+INPUT_HELLFIRE_SPEED = speed_input("Shot Direction")
+INPUT_ZEROWING_SPEED = speed_input("Beam/Bomb")
+
 # The core input.json above is shared by every game (Shot/Bomb);
 # the per-instance Input preset carries Hellfire's and Zero
 # Wing's second button names, Shot Direction and Beam/Bomb on A,
@@ -2759,7 +2780,10 @@ def check_input_mappings():
                         (INPUT_HELLFIRE, "Shot Direction"),
                         (INPUT_ZEROWING, "Beam/Bomb"),
                         (INPUT_VIMANA, "Bomb"),
-                        (INPUT_DEMONSWORLD, "Jump")):
+                        (INPUT_DEMONSWORLD, "Jump"),
+                        (INPUT_SPEED, "Bomb"),
+                        (INPUT_HELLFIRE_SPEED, "Shot Direction"),
+                        (INPUT_ZEROWING_SPEED, "Beam/Bomb")):
         maps = inp["input"]["controllers"][0]["mappings"]
         by_id = {m["id"]: m for m in maps}
         if (by_id[0]["name"] != "Shot"
@@ -2768,14 +2792,11 @@ def check_input_mappings():
                 or by_id[1]["key"] != "pad_btn_a"):
             sys.exit(f"input mapping must keep Shot on B (id 0) "
                      f"and {second} on A (id 1): {maps}")
-    # Pause on R in every game (Syl, 2026-12-26, like Gradius
-    # and Salamander): id 4 in the two-button games, id 5 in
-    # Vimana/Demon's World, routed by the button map nibble of
-    # the same index (0xF5FF01 / 0x5FF201) to joystick bit 8/9.
+    # Pause on R in non-speed games; Pause on X in speed
+    # games so L/R step the speed live (Syl, 2027-01-01).
     # Coin and Start must stay declared too, or PocketOS does
     # not route docked pad 2 Select/Start (Bomberman lesson).
     for inp, pause_id in ((INPUT, 4), (INPUT_RALLYBIKE, 4),
-                          (INPUT_HELLFIRE, 4), (INPUT_ZEROWING, 4),
                           (INPUT_VIMANA, 5),
                           (INPUT_DEMONSWORLD, 5)):
         m = {x["id"]: x for x in
@@ -2787,6 +2808,17 @@ def check_input_mappings():
                 or names.get("Start") != "pad_btn_start"):
             sys.exit(f"Pause must be on R (id {pause_id}) with "
                      f"Coin/Start declared: {m}")
+    for inp in (INPUT_SPEED, INPUT_HELLFIRE_SPEED,
+                INPUT_ZEROWING_SPEED):
+        m = {x["id"]: x for x in
+             inp["input"]["controllers"][0]["mappings"]}
+        names = {x["name"]: x["key"] for x in m.values()}
+        if (names.get("Speed Down") != "pad_trig_l"
+                or names.get("Speed Up") != "pad_trig_r"
+                or names.get("Pause") != "pad_btn_x"
+                or names.get("Coin") != "pad_btn_select"
+                or names.get("Start") != "pad_btn_start"):
+            sys.exit(f"speed input must be L/R/X with Coin/Start: {m}")
     for inp, game in ((INPUT_DEMONSWORLD, "Demon's World"),
                       (INPUT_VIMANA, "Vimana")):
         m = {x["id"]: x for x in
@@ -2900,15 +2932,15 @@ def main():
         # a subfolder. Same for Rally Bike - Dash Yarou when
         # it returns after v0.1.0.
         ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
-         truxton_preset, INPUT, ""),
+         truxton_preset, INPUT_SPEED, "", "0xF25401"),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
          outzone_preset, INPUT, ""),
         ("Hellfire (2P)", "hellfire.rom", "0x8030", MRA_HELLFIRE,
-         hellfire_preset, INPUT_HELLFIRE, ""),
+         hellfire_preset, INPUT_HELLFIRE_SPEED, "", "0xF25401"),
         ("Fire Shark (2P)", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
-         fireshark_preset, INPUT, ""),
+         fireshark_preset, INPUT_SPEED, "", "0xF25401"),
         ("Zero Wing (2P)", "zerowing.rom", "0x8000", MRA_ZEROWING,
-         zerowing_preset, INPUT_ZEROWING, ""),
+         zerowing_preset, INPUT_ZEROWING_SPEED, "", "0xF25401"),
         # Zero Wing (1P, Checkpoints) alternative (Syl, 2026-12-25):
         # same MOD 0x8000, mirrored presets under
         # _alternatives/ like the Fire Shark alternatives.
@@ -2917,8 +2949,8 @@ def main():
         # (zerowing_stage), like Same! Same! Same! (1P, Checkpoints).
         ("Zero Wing (1P, Checkpoints)", "zerowing1.rom", "0x8008",
          MRA_ZEROWING1,
-         lambda: zerowing_preset("1p"), INPUT_ZEROWING,
-         "_alternatives/"),
+         lambda: zerowing_preset("1p"), INPUT_ZEROWING_SPEED,
+         "_alternatives/", "0xF25401"),
         # Out Zone (Harder) alternative (Syl, 2026-12-26):
         # same MOD 0x8025 and preset as the main set (same
         # RAM layout and start handler, so Turbo Shot,
@@ -2934,30 +2966,30 @@ def main():
         # Zero Wing (1P, Checkpoints).
         ("Hellfire (1P, Checkpoints)", "hellfire1.rom", "0x8038",
          MRA_HELLFIRE1,
-         lambda: hellfire_preset("1p"), INPUT_HELLFIRE,
-         "_alternatives/"),
+         lambda: hellfire_preset("1p"), INPUT_HELLFIRE_SPEED,
+         "_alternatives/", "0xF25401"),
         # Fire Shark alternatives (Syl's curated four,
         # 2026-12-24): same MOD 0x8055, mirrored presets under
         # _alternatives/ like Salamander's version J.
         ("Same! Same! Same! (2P)", "samesame2.rom", "0x8055",
          MRA_SAMESAME2,
-         lambda: fireshark_preset("territory"), INPUT,
-         "_alternatives/"),
+         lambda: fireshark_preset("territory"), INPUT_SPEED,
+         "_alternatives/", "0xF25401"),
         # MOD bit 3 (0x805d) flags the 1P set for the smart-
         # Turbo red-weapon snoop: its player struct sits at a
         # different RAM address (see truxton_adapter.v).
         ("Same! Same! Same! (1P, Checkpoints)", "samesame.rom", "0x805d",
          MRA_SAMESAME,
-         lambda: fireshark_preset("cabinet"), INPUT,
-         "_alternatives/"),
+         lambda: fireshark_preset("cabinet"), INPUT_SPEED,
+         "_alternatives/", "0xF25401"),
         ("Fire Shark (Korea, easier)", "fireshrkd.rom", "0x8055",
          MRA_FIRESHARKD,
-         lambda: fireshark_preset("territory"), INPUT,
-         "_alternatives/"),
+         lambda: fireshark_preset("territory"), INPUT_SPEED,
+         "_alternatives/", "0xF25401"),
         ("Fire Shark (Korea, harder)", "fireshrkdh.rom", "0x8055",
          MRA_FIRESHARKDH,
-         lambda: fireshark_preset("territory"), INPUT,
-         "_alternatives/"),
+         lambda: fireshark_preset("territory"), INPUT_SPEED,
+         "_alternatives/", "0xF25401"),
         # Demon's World (pcb 8, MOD 0x8080): Set 1 primary,
         # Sets 2-5 alternatives (Sets 3-5 MOD 0x8088, bit 3
         # flags their start-handler stores for Start Stage).

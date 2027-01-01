@@ -25,11 +25,11 @@ Coin is on Select and Start is on Start in every game.
 
 | Game | B | A | X |
 | --- | --- | --- | --- |
-| Truxton / Tatsujin | Shot | Bomb | |
+| Truxton / Tatsujin | Shot | Bomb | Pause |
 | Out Zone | Shot | Bomb | |
-| Hellfire | Shot | Shot Direction | |
-| Fire Shark and alternatives | Shot | Bomb | |
-| Zero Wing (both versions) | Shot | Beam/Bomb | |
+| Hellfire | Shot | Shot Direction | Pause |
+| Fire Shark and alternatives | Shot | Bomb | Pause |
+| Zero Wing (both versions) | Shot | Beam/Bomb | Pause |
 | Demon's World and sets | Shot | Jump | Rapid Shot |
 | Vimana (World) and Vimana (JP) | Shot | Bomb | Rapid Shot |
 | Rally Bike / Dash Yarou | Accelerator | Brake | |
@@ -46,14 +46,14 @@ A few additions of mine, all off by default:
 - **Weapon Select** (Truxton, Fire Shark and alternatives): Original (the default, nothing changes), then the three weapons by colour — Truxton: Red - Power Shot, Green - Truxton Beam, Blue - Thunder Laser; Fire Shark: Blue - Spread Shot, Green - Beam, Red - Fire. Choosing a colour switches your weapon immediately in game, exactly like picking up a capsule, so your power level is kept (on Fire Shark both players switch); Capsules still work normally during a life. After a death you return with the base weapon, as on the arcade board, even though the menu still shows your choice. This setting is not saved: every launch starts on Original unless you change it again.
 - **Invincibility** (every game except Truxton, the Fire Shark family, Zero Wing and Hellfire): the board's no-death debug switch, under one clear name.
 - **Hitbox** (Truxton, Hellfire, Fire Shark and its Same! Same! Same! and Korea alternatives, and Zero Wing): Normal (the default), Small or Invincible. Small shrinks the ship's collision window from the next life on — Truxton 22x23 to 10x11 pixels, Hellfire 24x12 to 12x6, Fire Shark and Korea harder 24x16 to 12x8, Same! Same! Same! and Korea easier 24x12 to 12x6, Zero Wing 16x10 to 8x5 — with capsule pickup kept at its original window; Invincible is the no-death debug switch.
-- **Ship Speed** (Truxton, Hellfire and Zero Wing) and **Plane Speed** (Fire Shark and alternatives): Original (the default), +25% or +50% movement speed, applied live to your current speed, speed capsules included. Capsules still speed you up step by step and death still resets them; the setting simply scales the whole ladder, for both players. Out Zone, Vimana, Demon's World and Rally Bike have no such setting.
+- **Ship Speed** (Truxton, Hellfire and Zero Wing) and **Plane Speed** (Fire Shark and alternatives): Original (the default), +25% or +50% movement speed, applied live to your current speed, speed capsules included. Capsules still speed you up step by step and death still resets them; the setting is the starting speed and simply scales the whole ladder, for both players. During play, **L** steps the speed down and **R** steps it up; the picture pulses once for Original, twice for +25% and three times for +50%. Out Zone, Vimana, Demon's World and Rally Bike have no such setting.
 - **Auto Bomb** (Truxton, Fire Shark, Out Zone and Vimana, alternatives included): a hit that would kill you fires a bomb from your stock instead, with a short grace window so the next bullet cannot finish you before the bomb clears the screen. With no bombs left, or while Invincibility (Truxton/Fire Shark/Zero Wing/Hellfire: Hitbox on Invincible) is on, nothing changes. On Truxton, Fire Shark and Out Zone it shares the **Weapon Assist** setting with Turbo Shot (Off, Turbo Shot, Auto Bomb, or Both); Vimana keeps a plain Auto Bomb toggle.
 - **Disable Red Flash** (Zero Wing (both versions)): removes the one-frame solid red flash the arcade game shows on every kill.
 - **2P Controls** (Rally Bike): Shared (the default) or Dual. Rally Bike's two players take turns; on Shared, the first controller drives both turns, and on Dual each docked controller drives only its own player. Coin and Start work on either controller in both modes.
 
 Demon's World and Vimana have no Turbo Shot setting: Demon's World already had a native Rapid Shot button on the PCB, and in Vimana Shot is tap for the twin shot or hold to charge, so rapid fire is the separate X button in both games. Rally Bike has no Turbo Shot either: Accelerator and Brake are held buttons.
 
-Pressing **R** pauses any game: the picture freezes, slightly dimmed, and the sound stops; pressing R again resumes. Either player's R works when docked. The game also pauses while the Pocket menu is open, on a plain black background, and resumes when you close it.
+In the Ship/Plane Speed games, pressing **X** pauses; in the other games, pressing **R** pauses. The picture freezes, slightly dimmed, and the sound stops; pressing the same button again resumes. Either player's pause button works when docked. The game also pauses while the Pocket menu is open, on a plain black background, and resumes when you close it.
 
 ## Known limits
 

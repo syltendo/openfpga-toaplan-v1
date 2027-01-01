@@ -75,6 +75,7 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/vimana_autobomb.v \
 	$(REPO)/hdl/rallybike_2p.v \
 	$(REPO)/hdl/toaplan_speed.v \
+	$(REPO)/hdl/toaplan_speed_control.v \
 	$(REPO)/src/extract/toaplan_v1.sv \
 	$(REPO)/hdl/truxton_turbo.v \
 	$(REPO)/src/shared/demonwld_dsp.sv \
