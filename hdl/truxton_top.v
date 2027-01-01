@@ -482,9 +482,11 @@ truxton_reset u_reset(
 // the speed games so L/R can step the speed live (Syl,
 // 2027-01-01). X is free in Truxton, Fire Shark, Zero Wing
 // and Hellfire; Vimana and Demon's World keep Rapid Shot on
-// X and Pause on R. Pause is id 4 in two-button/speed games
-// and id 5 in Vimana/Demon's World, routed to joystick bit
-// 8 or 9 by the button map. Either pad pauses; the pause
+// X and Pause on R. Pause is id 4 in two-button games,
+// id 5 in Vimana/Demon's World and fresh id 9 in the speed
+// games (ids 2-6 carry saved PocketOS remaps from the old
+// layouts; see pocket/package.py speed_input), routed to
+// joystick bit 8 or 9 by the button map. Either pad pauses; the pause
 // button never reaches the game. Menu-open presses are
 // ignored and a reset clears the pause.
 wire pause_btn = (pcb == 4'd6 || pcb == 4'd8) ?

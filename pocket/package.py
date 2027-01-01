@@ -2657,18 +2657,31 @@ INPUT = {
 def speed_input(second):
     """Speed games: L/R step Ship/Plane Speed live and X
     pauses (Syl, 2027-01-01). X is free in Truxton, Fire
-    Shark, Zero Wing and Hellfire. Coin/Start keep declared
-    ids 5/6 for docked pad 2; button map 0xF25401 routes
-    ids 0..4 to B/A/L/R/X."""
+    Shark, Zero Wing and Hellfire. Coin/Start stay declared
+    for docked pad 2. Button map 0xF25401 routes the keys
+    B/A/L/R/X to joystick bits 4/5/6/7/8.
+
+    Fresh ids 7-11 for Speed Down/Up, Pause, Coin and Start
+    (candidate3, Syl hardware 2027-01-01): candidate2 reused
+    ids 2/3/4/5/6, and PocketOS persists a per-id button
+    remap, so Syl's saved bindings (id 2 Select, id 3 Start,
+    id 4 R, from the pre-speed layout) silently overrode the
+    new L/R/X defaults -- R paused and L/R never stepped the
+    speed, although Controls showed Pause on X. Ids 0-6 have
+    all been used by this core (Shot/Bomb keep 0/1, meaning
+    unchanged); 7-11 have never been used, so no saved remap
+    can hijack them and the preset keys apply. Keys and the
+    button map are unchanged: the map routes by key bit
+    (L/R/X), not by id."""
     return {"input": {"magic": "APF_VER_1", "controllers": [{
         "type": "default", "mappings": [
             {"id": 0, "name": "Shot", "key": "pad_btn_b"},
             {"id": 1, "name": second, "key": "pad_btn_a"},
-            {"id": 2, "name": "Speed Down", "key": "pad_trig_l"},
-            {"id": 3, "name": "Speed Up", "key": "pad_trig_r"},
-            {"id": 4, "name": "Pause", "key": "pad_btn_x"},
-            {"id": 5, "name": "Coin", "key": "pad_btn_select"},
-            {"id": 6, "name": "Start", "key": "pad_btn_start"},
+            {"id": 7, "name": "Speed Down", "key": "pad_trig_l"},
+            {"id": 8, "name": "Speed Up", "key": "pad_trig_r"},
+            {"id": 9, "name": "Pause", "key": "pad_btn_x"},
+            {"id": 10, "name": "Coin", "key": "pad_btn_select"},
+            {"id": 11, "name": "Start", "key": "pad_btn_start"},
         ]}]}}
 
 INPUT_SPEED = speed_input("Bomb")
@@ -2813,12 +2826,24 @@ def check_input_mappings():
         m = {x["id"]: x for x in
              inp["input"]["controllers"][0]["mappings"]}
         names = {x["name"]: x["key"] for x in m.values()}
+        # Fresh ids 7-11 (candidate3): ids 2-6 carry saved
+        # per-id remaps from the pre-speed/candidate2 layouts
+        # and must never come back in speed games, or the
+        # saved Select/Start/R bindings override L/R/X again
+        # (Syl hardware, 2027-01-01).
+        ids = {x["name"]: x["id"] for x in m.values()}
         if (names.get("Speed Down") != "pad_trig_l"
                 or names.get("Speed Up") != "pad_trig_r"
                 or names.get("Pause") != "pad_btn_x"
                 or names.get("Coin") != "pad_btn_select"
-                or names.get("Start") != "pad_btn_start"):
-            sys.exit(f"speed input must be L/R/X with Coin/Start: {m}")
+                or names.get("Start") != "pad_btn_start"
+                or ids.get("Speed Down") != 7
+                or ids.get("Speed Up") != 8
+                or ids.get("Pause") != 9
+                or ids.get("Coin") != 10
+                or ids.get("Start") != 11):
+            sys.exit(f"speed input must be L/R/X with Coin/Start "
+                     f"on fresh ids 7-11: {m}")
     for inp, game in ((INPUT_DEMONSWORLD, "Demon's World"),
                       (INPUT_VIMANA, "Vimana")):
         m = {x["id"]: x for x in
