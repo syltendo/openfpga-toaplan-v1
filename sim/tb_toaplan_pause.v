@@ -20,7 +20,7 @@ module tb_toaplan_pause;
 
     toaplan_pause dut(.clk(clk), .rst(rst), .osd_shown(osd),
                       .btn(btn), .paused(paused));
-    pause_dim u_dim(.menu(menu), .dim75(dim75),
+    pause_dim u_dim(.menu(menu), .dim75(dim75), .bright(1'b0),
                     .rgb_in(rgb_in), .rgb_out(rgb_out));
 
     always #5 clk = ~clk;

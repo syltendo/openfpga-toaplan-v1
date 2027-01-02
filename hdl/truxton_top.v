@@ -177,11 +177,12 @@ wire signed [15:0] audio_game;
 // vertical games stay upright (or in TATE) while paused.
 wire        osd_shown;
 wire        btn_paused;
-wire        speed_feedback_dim;
+wire        speed_feedback_bright;
 wire [23:0] rgb;
 pause_dim u_pause_dim(
     .menu    ( osd_shown  ),
-    .dim75   ( btn_paused | speed_feedback_dim ),
+    .dim75   ( btn_paused ),
+    .bright  ( speed_feedback_bright ),
     .rgb_in  ( rgb_game   ),
     .rgb_out ( rgb        )
 );
@@ -573,7 +574,7 @@ toaplan_speed_control u_speed_control(
     .down_btn   ( joystick1[6] | joystick2[6] ),
     .up_btn     ( joystick1[7] | joystick2[7] ),
     .level      ( vehicle_speed_live ),
-    .feedback_dim ( speed_feedback_dim )
+    .feedback_bright ( speed_feedback_bright )
 );
 wire [15:0] joy0_src = (pcb == 4'd6) ?
     { joy0[15:7], 1'b0, joy0[5], joy0[4] | vimana_rapid_a,

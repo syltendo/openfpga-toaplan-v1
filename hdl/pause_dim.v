@@ -8,12 +8,17 @@
 // no hue shift, like Gradius and Salamander the same day --
 // there is no OS overlay in button pause, so the slight dim
 // is genuinely visible and marks the pause. Menu wins over
-// button pause. Combinational only: video timing, rotation
+// button pause. The speed-change feedback brightens instead
+// (a quarter of the headroom to white per channel, so white
+// stays white and nothing ever goes darker than the game);
+// button-pause dim and menu black both win over it.
+// Combinational only: video timing, rotation
 // and the scaler path are untouched, so vertical games stay
 // upright (or in TATE) while paused.
 module pause_dim(
     input  wire        menu,   // Pocket menu open: black
     input  wire        dim75,  // button pause: 75% brightness
+    input  wire        bright, // speed feedback: brighten
     input  wire [23:0] rgb_in,
     output wire [23:0] rgb_out
 );
@@ -25,9 +30,20 @@ module pause_dim(
         end
     endfunction
 
+    function [7:0] brighten(input [7:0] v);
+        reg [8:0] t;
+        begin
+            t = {1'b0, v} + {3'b000, ~v[7:2]};
+            brighten = t[7:0];
+        end
+    endfunction
+
     assign rgb_out = menu  ? 24'd0 :
                      dim75 ? {three_quarter(rgb_in[23:16]),
                               three_quarter(rgb_in[15:8]),
-                              three_quarter(rgb_in[7:0])}
-                           : rgb_in;
+                              three_quarter(rgb_in[7:0])} :
+                     bright ? {brighten(rgb_in[23:16]),
+                               brighten(rgb_in[15:8]),
+                               brighten(rgb_in[7:0])}
+                            : rgb_in;
 endmodule

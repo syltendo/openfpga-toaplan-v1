@@ -4,10 +4,15 @@
 // play, clamped to Original/+25%/+50%. Status bits 29:28
 // (the removed Ship/Plane Speed setting, saved id 28 now an
 // orphan) are never read here, so their leaked 1s are inert.
-// Either pad may adjust the shared level. A short brightness
+// Either pad may adjust the shared level. A short brightening
 // pulse train confirms a change: one pulse for Original, two
-// for +25%, three for +50%. Presses at either end, while the
-// Pocket menu is open, or L+R together do nothing.
+// for +25%, three for +50%. It brightens, never dims: the
+// first version reused the 75% button-pause dim and read as a
+// stray dark frame (Syl, 2027-01-02), and it starts on the
+// next frame tick so pulses cover whole frames only, never a
+// partial frame from the asynchronous button press. Presses
+// at either end, while the Pocket menu is open, or L+R
+// together do nothing.
 module toaplan_speed_control(
     input  wire       clk,
     input  wire       rst,
@@ -17,7 +22,7 @@ module toaplan_speed_control(
     input  wire       down_btn,
     input  wire       up_btn,
     output reg  [1:0] level = 2'd0,
-    output wire       feedback_dim
+    output wire       feedback_bright
 );
     reg down_z = 1'b0, up_z = 1'b0;
     reg [2:0] pulses_left = 3'd0;
@@ -26,7 +31,12 @@ module toaplan_speed_control(
     wire down_edge = en & down_btn & ~down_z & ~up_btn & ~osd_shown;
     wire up_edge   = en & up_btn & ~up_z & ~down_btn & ~osd_shown;
 
-    assign feedback_dim = pulses_left != 0 && pulse_phase < 3'd3;
+    // Phase 0 is the wait for the next frame tick after the
+    // press; phases 1-3 are the bright whole frames, 4-5 and
+    // the next 0 are the dark-free gap between pulses.
+    assign feedback_bright = pulses_left != 0 &&
+                             pulse_phase >= 3'd1 &&
+                             pulse_phase <= 3'd3;
 
     always @(posedge clk) begin
         down_z <= down_btn;
