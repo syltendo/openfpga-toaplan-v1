@@ -197,27 +197,6 @@ def two_p_controls():
                         for n, v in opts]}
 
 
-def vehicle_speed(name):
-    """Ship/Plane Speed (Syl, 2026-12-31): persistent
-    live multiplier on the current movement speed, speed
-    capsules included. Original (default) / +25% / +50% on
-    free status bits 29:28, new id 28 in every game that
-    carries it, so saved settings need no migration: the
-    absent id defaults to Original and every existing id and
-    option index is unchanged. Comfort block after Hitbox
-    before Lives. Out Zone is isolated (no scalar speed
-    field; see hdl/toaplan_speed.v). See
-    hdl/toaplan_speed.v."""
-    opts = [("Original (default)", 0), ("+25%", 1 << 28),
-            ("+50%", 1 << 29)]
-    return {"name": name, "id": 28, "type": "list",
-            "enabled": True, "persist": True,
-            "address": "0xfb000000",
-            "mask": hex((~((1 << 28) | (1 << 29))) & 0xFFFFFFFF),
-            "defaultval": 0, "value": 0,
-            "options": [{"name": n, "value": hex(v)}
-                        for n, v in opts]}
-
 
 def orientation():
     """Orientation (Syl, 2026-12-27): Flip Screen + Rotate
@@ -759,25 +738,15 @@ def validate_interact_preset(preset, expected_order, composed,
                      "(Truxton), 12 (Fire Shark) or 6 "
                      "(Hellfire/Zero Wing), "
                      "Normal by default")
-    # Ship/Plane Speed (Syl, 2026-12-31): persistent
-    # live multiplier, status bits 29:28, id 28, Original
-    # default. Only games with a speed power-up carry it.
-    speed = next((by_name[n] for n in
-                  ("Ship Speed", "Plane Speed")
-                  if n in by_name), None)
-    if speed is not None and (
-            speed["id"] != 28 or speed["type"] != "list" or
-            speed["address"] != "0xfb000000" or
-            not speed["persist"] or speed["defaultval"] != 0 or
-            speed["value"] != 0 or
-            [o["name"] for o in speed["options"]] !=
-            ["Original (default)", "+25%", "+50%"] or
-            [int(o["value"], 16) for o in speed["options"]] !=
-            [0, 1 << 28, 1 << 29] or
-            int(speed["mask"], 16) !=
-            (~((1 << 28) | (1 << 29))) & 0xFFFFFFFF):
-        sys.exit("Ship/Plane Speed must be the persistent "
-                 "id-28 status bits 29:28 list, Original default")
+    # No Ship/Plane Speed menu setting (Syl, 2027-01-02):
+    # L/R step the speed live and every launch starts at
+    # Original (hdl/toaplan_speed_control.v). The old saved
+    # id 28 is an orphan; status bits 29:28 are unread in
+    # HDL, so their leaked 1s cannot resurrect a level.
+    if ("Ship Speed" in by_name or "Plane Speed" in by_name
+            or any(v["id"] == 28 for v in variables)):
+        sys.exit("Ship/Plane Speed menu setting must not return; "
+                 "speed is L/R only, Original at launch")
     # Weapon Select (Truxton Syl, 2026-12-26, renamed
     # 2026-12-30; Fire Shark added 2026-12-30):
     # non-persistent status bits 22:21 list, Original by
@@ -990,10 +959,9 @@ def truxton_preset():
     # Hitbox order (Syl, 2026-12-29): Hitbox sits in the
     # comfort block, Weapon Assist / Weapon Select / Hitbox / Lives,
     # as in Gradius/Salamander. Order only, ids unchanged.
-    variables.append(vehicle_speed("Ship Speed"))
     _order = ["Coinage", "Difficulty", "Start Stage",
               "Start Loop", "Weapon Assist", "Weapon Select", "Hitbox",
-              "Ship Speed", "Lives", "Bonus Life", "Allow Continue",
+              "Lives", "Bonus Life", "Allow Continue",
               "Demo Sounds", "Region", "Orientation",
               "Service / DIP Display"]
     variables.sort(key=lambda v: _order.index(v["name"]))
@@ -1203,8 +1171,7 @@ def hellfire_preset(variant="main"):
     # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
     # Start Stage, Start Loop, comfort block, Lives.
     # Order only, ids unchanged, no Settings migration.
-    variables.append(vehicle_speed("Ship Speed"))
-    _order = ['Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Hitbox', 'Ship Speed', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
+    _order = ['Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Hitbox', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
     variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -1212,7 +1179,7 @@ def hellfire_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Difficulty", "Start Stage", "Start Loop",
-             "Turbo Shot", "Hitbox", "Ship Speed", "Lives",
+             "Turbo Shot", "Hitbox", "Lives",
              "Bonus Life",
              "Allow Continue", "Demo Sounds", "Region",
              "Service Mode"],
@@ -1222,7 +1189,7 @@ def hellfire_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Difficulty", "Start Stage", "Start Loop",
-             "Turbo Shot", "Hitbox", "Ship Speed", "Lives",
+             "Turbo Shot", "Hitbox", "Lives",
              "Bonus Life",
              "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
@@ -1370,8 +1337,7 @@ def zerowing_preset(variant="main"):
     # Menu order (Syl, 2026-12-30): Coinage, Difficulty,
     # Start Stage, Start Loop, comfort block, Lives.
     # Order only, ids unchanged, no Settings migration.
-    variables.append(vehicle_speed("Ship Speed"))
-    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Disable Red Flash', 'Hitbox', 'Ship Speed', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
+    _order = ['Coinage', 'Difficulty', 'Start Stage', 'Start Loop', 'Turbo Shot', 'Disable Red Flash', 'Hitbox', 'Lives', 'Bonus Life', 'Allow Continue', 'Demo Sounds', 'Region', 'Service Mode']
     variables.sort(key=lambda v: _order.index(v["name"]))
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -1380,7 +1346,7 @@ def zerowing_preset(variant="main"):
             preset,
             ["Coinage", "Difficulty", "Start Stage", "Start Loop",
              "Turbo Shot", "Disable Red Flash", "Hitbox",
-             "Ship Speed", "Lives",
+             "Lives",
              "Bonus Life", "Allow Continue", "Demo Sounds",
              "Region", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
@@ -1390,7 +1356,7 @@ def zerowing_preset(variant="main"):
             preset,
             ["Coinage", "Difficulty", "Start Stage", "Start Loop",
              "Turbo Shot", "Disable Red Flash", "Hitbox",
-             "Ship Speed", "Lives",
+             "Lives",
              "Bonus Life", "Demo Sounds", "Region", "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
             rotate_default=None)
@@ -1656,10 +1622,9 @@ def fireshark_preset(variant="main"):
     # Hitbox sit in the comfort block after Start Stage /
     # Start Loop and before Lives, as in Gradius/Salamander.
     # Order only, ids unchanged.
-    variables.append(vehicle_speed("Plane Speed"))
     _order = ["Difficulty", "Start Stage", "Start Loop",
               "Weapon Assist", "Weapon Select", "Hitbox",
-              "Plane Speed", "Lives", "Bonus Life",
+              "Lives", "Bonus Life",
               "Allow Continue", "Demo Sounds", "Region",
               "Region Notice", "Orientation", "Service Mode"]
     variables.sort(key=lambda v: _order.index(v["name"]))
@@ -1667,7 +1632,7 @@ def fireshark_preset(variant="main"):
                            "messages": None}}
     base = ["Difficulty", "Start Stage", "Start Loop",
             "Weapon Assist", "Weapon Select", "Hitbox",
-            "Plane Speed", "Lives",
+            "Lives",
             "Bonus Life", "Allow Continue",
             "Demo Sounds"]
     tail = ["Orientation", "Service Mode"]
@@ -2655,7 +2620,8 @@ INPUT = {
 }
 
 def speed_input(second):
-    """Speed games: L/R step Ship/Plane Speed live and X
+    """Speed games: L/R step the speed live (no menu
+    setting, Original at launch) and X
     pauses (Syl, 2027-01-01). X is free in Truxton, Fire
     Shark, Zero Wing and Hellfire. Coin/Start stay declared
     for docked pad 2. Button map 0xF25401 routes the keys
@@ -3105,8 +3071,7 @@ def main():
         "Vimana and Rally Bike, plus alternatives. No ROMs "
         "are included.\n\n"
         "Core Settings include, depending on the game, "
-        "Weapon Assist, Auto Bomb, Hitbox, Ship Speed, "
-        "Orientation, "
+        "Weapon Assist, Auto Bomb, Hitbox, Orientation, "
         "and Start Stage / Start Loop.\n\n"
         "Based on Erin Olafson's (va7deo) MiSTer core, "
         "built on Jotego's jtframe. Platform banner by "
@@ -3148,6 +3113,95 @@ def main():
             json.loads(blob)  # validate
         if name.endswith(".mra"):
             ET.fromstring(blob)  # validate
+    # Speed games, class-wide and by name (Syl hardware
+    # 2027-01-01/02: Truxton AND Fire Shark X inactive, R
+    # still paused -- the 2027-01-01 install never wrote the
+    # instance JSONs/Input presets, so the card kept the old
+    # 0xF5FF01 map). Every one of the 10 speed versions must
+    # carry button map 0xF25401 in its instance JSON (B/A/L/
+    # R/X -> joystick bits 4/5/6/7/8) and the fresh-id Input
+    # preset (7 Speed Down L, 8 Speed Up R, 9 Pause X,
+    # 10 Coin, 11 Start), and no Ship/Plane Speed menu
+    # setting. Asserted here from the packaged bytes, by
+    # name, so a dropped alternative fails the build.
+    speed_games = [
+        ("Truxton - Tatsujin", "", "Bomb"),
+        ("Hellfire (2P)", "", "Shot Direction"),
+        ("Fire Shark (2P)", "", "Bomb"),
+        ("Zero Wing (2P)", "", "Beam/Bomb"),
+        ("Zero Wing (1P, Checkpoints)", "_alternatives/",
+         "Beam/Bomb"),
+        ("Hellfire (1P, Checkpoints)", "_alternatives/",
+         "Shot Direction"),
+        ("Same! Same! Same! (2P)", "_alternatives/", "Bomb"),
+        ("Same! Same! Same! (1P, Checkpoints)",
+         "_alternatives/", "Bomb"),
+        ("Fire Shark (Korea, easier)", "_alternatives/", "Bomb"),
+        ("Fire Shark (Korea, harder)", "_alternatives/", "Bomb"),
+    ]
+    speed_paths = set()
+    for name, sub, second in speed_games:
+        inst_path = f"Assets/{PLATFORM}/{CORE}/{sub}{name}.json"
+        speed_paths.add(inst_path)
+        inst = json.loads(files[inst_path])["instance"]
+        writes = {w["address"]: w["data"]
+                  for w in inst["memory_writes"]}
+        if writes.get("0xfc000000") != "0xF25401":
+            sys.exit(f"speed instance must carry button map "
+                     f"0xF25401: {inst_path} has "
+                     f"{writes.get('0xfc000000')}")
+        inp = json.loads(files[
+            f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/"
+            f"{sub}{name}.json"])
+        maps = {m["name"]: (m["id"], m["key"]) for m in
+                inp["input"]["controllers"][0]["mappings"]}
+        expect = {"Shot": (0, "pad_btn_b"),
+                  second: (1, "pad_btn_a"),
+                  "Speed Down": (7, "pad_trig_l"),
+                  "Speed Up": (8, "pad_trig_r"),
+                  "Pause": (9, "pad_btn_x"),
+                  "Coin": (10, "pad_btn_select"),
+                  "Start": (11, "pad_btn_start")}
+        if maps != expect:
+            sys.exit(f"speed Input preset must be fresh ids "
+                     f"7-11 L/R/X: {name} has {maps}")
+        inter = files[f"Presets/{CORE}/Interact/{PLATFORM}/"
+                      f"{CORE}/{sub}{name}.json"]
+        if b"Ship Speed" in inter or b"Plane Speed" in inter:
+            sys.exit(f"speed Interact preset must not carry a "
+                     f"Ship/Plane Speed setting: {name}")
+        variables = json.loads(inter)["interact"]["variables"]
+        if any(v["id"] == 28 for v in variables):
+            sys.exit(f"orphan speed setting id 28 in {name}")
+    # Exactly those 10 instances carry 0xF25401; every other
+    # game keeps its map (Vimana/Demon's World 0x5FF201 with
+    # Rapid Shot X + Pause R, Out Zone/Rally Bike 0xF5FF01
+    # with Pause R), checked from the packaged bytes too.
+    for game in games:
+        name, sub = game[0], game[6]
+        inst_path = f"Assets/{PLATFORM}/{CORE}/{sub}{name}.json"
+        inst = json.loads(files[inst_path])["instance"]
+        writes = {w["address"]: w["data"]
+                  for w in inst["memory_writes"]}
+        if inst_path in speed_paths:
+            continue
+        expect_map = ("0x5FF201" if name.startswith(
+            ("Vimana", "Demon's World")) else "0xF5FF01")
+        if writes.get("0xfc000000") != expect_map:
+            sys.exit(f"non-speed instance map changed: "
+                     f"{inst_path} has "
+                     f"{writes.get('0xfc000000')}, "
+                     f"want {expect_map}")
+        inp = json.loads(files[
+            f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/"
+            f"{sub}{name}.json"])
+        maps = {m["name"]: (m["id"], m["key"]) for m in
+                inp["input"]["controllers"][0]["mappings"]}
+        if maps.get("Pause", (None, None))[1] != "pad_trig_r":
+            sys.exit(f"non-speed Pause must stay on R: {name}")
+        if name.startswith(("Vimana", "Demon's World")) and \
+                maps.get("Rapid Shot") != (2, "pad_btn_x"):
+            sys.exit(f"Rapid Shot must stay on X id 2: {name}")
     hellfire_mra = ET.fromstring(
         files[f"Assets/{PLATFORM}/{CORE}/Hellfire (2P).mra"])
     hellfire_region = hellfire_mra.find(

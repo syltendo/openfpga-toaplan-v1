@@ -570,7 +570,6 @@ toaplan_speed_control u_speed_control(
     .en         ( speed_game ),
     .osd_shown  ( osd_shown ),
     .frame_tick ( frame_tick ),
-    .menu_level ( status[29:28] ),
     .down_btn   ( joystick1[6] | joystick2[6] ),
     .up_btn     ( joystick1[7] | joystick2[7] ),
     .level      ( vehicle_speed_live ),
@@ -691,8 +690,8 @@ toaplan_v1 u_core(
     // gates whichever pad is not up. Live, no reboot;
     // leaked 1 on other games is inert (pcb-gated).
     .rally_dual       ( status[27]       ),
-    // Ship/Plane Speed: persistent menu bits 29:28 set
-    // the starting level; L/R step it live in speed games.
+    // Live speed level from L/R only (no menu setting;
+    // status[29:28] deliberately unread, Syl 2027-01-02).
     .vehicle_speed    ( vehicle_speed_live ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),

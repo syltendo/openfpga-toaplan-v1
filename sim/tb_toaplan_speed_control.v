@@ -1,10 +1,9 @@
 `timescale 1ns/1ps
 module tb_toaplan_speed_control;
  reg clk=0,rst=1,en=1,osd=0,tick=0,down=0,up=0;
- reg [1:0] menu=1;
  wire [1:0] level; wire dim; integer errors=0;
  toaplan_speed_control dut(.clk(clk),.rst(rst),.en(en),
-  .osd_shown(osd),.frame_tick(tick),.menu_level(menu),
+  .osd_shown(osd),.frame_tick(tick),
   .down_btn(down),.up_btn(up),.level(level),.feedback_dim(dim));
  always #5 clk=!clk;
  task chk; input cond; input [255:0] name; begin
@@ -20,8 +19,10 @@ module tb_toaplan_speed_control;
  end endtask
  initial begin
   repeat(2) @(posedge clk); @(negedge clk); rst=0;
-  @(posedge clk); #1; chk(level==1,"menu starting level");
-  press_up; chk(level==2,"R up"); chk(dim,"feedback on");
+  @(posedge clk); #1; chk(level==0,"starts Original");
+  press_down; chk(level==0,"clamp bottom at start");
+  press_up; chk(level==1,"R up"); chk(dim,"feedback on");
+  press_up; chk(level==2,"R up to +50");
   press_up; chk(level==2,"clamp top");
   press_down; chk(level==1,"L down");
   press_down; chk(level==0,"L down to original");
@@ -30,8 +31,12 @@ module tb_toaplan_speed_control;
   @(negedge clk); down=1; up=1; @(posedge clk); #1;
   chk(level==0,"L+R cancel");
   @(negedge clk); down=0; up=0; @(posedge clk); #1;
-  menu=2; @(posedge clk); #1; chk(level==2,"menu change live");
-  en=0; press_down; chk(level==2,"excluded game inert");
+  press_up; press_up; chk(level==2,"back to +50");
+  press_up; chk(level==2,"still clamped top");
+  en=0; press_down; chk(level==2,"excluded game inert"); en=1;
+  @(negedge clk); rst=1; repeat(2) @(posedge clk);
+  @(negedge clk); rst=0; @(posedge clk); #1;
+  chk(level==0,"reset returns to Original");
   frames(30); chk(!dim,"feedback ends");
   if(errors==0) $display("PASS tb_toaplan_speed_control");
   else $display("FAIL tb_toaplan_speed_control %0d",errors);

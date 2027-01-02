@@ -1,21 +1,20 @@
 //============================================================================
 // toaplan_speed -- Ship / Plane Speed (Syl, 2026-12-31).
 //
-// Persistent live multiplier, Original (default) / +25% /
-// +50%, on free status bits 29:28, applied to the current
-// movement speed with speed capsules included. Only games
-// with a speed power-up carry the setting: Truxton, Zero
-// Wing and Hellfire (Ship Speed) and the Fire Shark family
-// (Plane Speed). Out Zone was evaluated and isolated: it
+// Live multiplier, Original / +25% / +50%, stepped by L/R
+// only (toaplan_speed_control, no menu setting since
+// 2027-01-02; status bits 29:28 are unread), applied to
+// the current movement speed with speed capsules included.
+// Only games with a speed power-up carry it: Truxton, Zero
+// Wing, Hellfire and the Fire Shark family. Out Zone was evaluated and isolated: it
 // has no scalar speed field, only a single boolean +50%
 // boots item, and scaling its position deltas would need
 // triple substitution (position, push-scroll word and
 // velocity copy) with silent-corruption failure modes --
 // its own prototype if Syl wants Player Speed later.
 // Vimana, Demon's World and Rally Bike have no speed
-// power-up and are excluded; their uncovered status bits
-// leak 1s (setting 3), decoded as Original here and
-// pcb-gated besides.
+// power-up and are excluded (pcb-gated; level stays 0
+// because the control is disabled there).
 //
 // Mechanism (disassembly of Syl's ROMs, 2026-12-30/31):
 // every game here moves the player with a direction field
@@ -69,7 +68,7 @@ module toaplan_speed(
     input  wire        fs_1p,       // Same! 1P shifted struct
     input  wire        zw_1p,       // Zero Wing 1P set
     input  wire        hf_1p,       // Hellfire 1P set
-    input  wire [1:0]  setting,     // status[29:28], 3 = Original
+    input  wire [1:0]  setting,     // live L/R level 0/1/2
     input  wire        in_game,     // real game, demo excluded
     input  wire        cpu_cen,     // clk_10M pulse
     input  wire        ram_word_wr, // RAM write, both strobes (level)

@@ -146,12 +146,11 @@ module toaplan_v1
     // inactive pad by the snooped turn bit instead of
     // using Cocktail, which would flip the picture.
     input  wire        rally_dual,
-    // Ship/Plane Speed (Syl, 2026-12-31): persistent
-    // status bits 29:28, Original/+25%/+50% live multiplier
-    // on the current movement speed, capsules included.
-    // Only games with a speed power-up carry the setting;
-    // setting 3 (uncovered-bit leak) decodes as Original.
-    // See toaplan_speed.v.
+    // Live speed level (Syl, 2027-01-02): L/R only, no
+    // menu setting, Original at every launch;
+    // Original/+25%/+50% multiplier on the current movement
+    // speed, capsules included. Status bits 29:28 unread.
+    // See toaplan_speed.v / toaplan_speed_control.v.
     input  wire [1:0]  vehicle_speed,
 
     // Download interface (regenerated ioctl, byte-wide)
